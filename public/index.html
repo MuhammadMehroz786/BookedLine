@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Voice Agent Factory</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <div class="auth">
+    <section class="auth-left">
+      <a class="brand" href="/"><img src="/logo.svg" alt=""> Voice Agent Factory</a>
+      <div class="hero">
+        <span class="pill accent"><span class="d"></span>Runs on GPT-Live 1.1</span>
+        <h1 style="margin-top:18px">Phone agents that<br>sound like <em>your</em> team.</h1>
+        <p class="lead">Describe the business or paste a website, connect your Twilio number, and get a voice agent that answers calls, books, qualifies and follows up.</p>
+        <div class="features">
+          <div><b>Inbound and outbound</b><span>Answer your number or dial a list.</span></div>
+          <div><b>Test in the browser</b><span>Talk to it before it takes a real call.</span></div>
+          <div><b>Transcripts and summaries</b><span>Outcome, details and next step per call.</span></div>
+          <div><b>Transfers and webhooks</b><span>Hand off to a human, push results anywhere.</span></div>
+        </div>
+      </div>
+      <p class="muted tiny">Your Twilio and OpenAI credentials are encrypted at rest.</p>
+    </section>
+    <section class="auth-right">
+      <div class="auth-box stack">
+        <div>
+          <h2 id="title">Welcome back</h2>
+          <p class="muted small" id="subtitle">Log in to your workspace.</p>
+        </div>
+        <div class="tabs" id="tabs">
+          <button class="on" data-mode="login">Log in</button>
+          <button data-mode="signup" id="signupTab">Sign up</button>
+        </div>
+        <form id="form" class="stack">
+          <div class="field hidden" id="nameField">
+            <label for="name">Name</label>
+            <input id="name" type="text" autocomplete="name" placeholder="Jane Doe">
+          </div>
+          <div class="field">
+            <label for="email">Email</label>
+            <input id="email" type="email" autocomplete="email" required placeholder="you@company.com">
+          </div>
+          <div class="field">
+            <label for="password">Password</label>
+            <input id="password" type="password" autocomplete="current-password" required minlength="8" placeholder="At least 8 characters">
+          </div>
+          <div id="err" class="notice bad hidden"></div>
+          <button class="btn primary lg block" id="submit">Log in</button>
+        </form>
+      </div>
+    </section>
+  </div>
+  <script>
+    let mode = 'login';
+    const $ = (id) => document.getElementById(id);
+    fetch('/api/me').then((r) => { if (r.ok) location.href = '/app'; });
+    fetch('/api/auth/config').then((r) => r.json()).then((c) => { if (!c.allowSignup) $('signupTab').classList.add('hidden'); });
+    $('tabs').addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      mode = b.dataset.mode;
+      for (const x of $('tabs').children) x.classList.toggle('on', x === b);
+      const up = mode === 'signup';
+      $('nameField').classList.toggle('hidden', !up);
+      $('submit').textContent = up ? 'Create account' : 'Log in';
+      $('title').textContent = up ? 'Create your workspace' : 'Welcome back';
+      $('subtitle').textContent = up ? 'Free to build. You bring Twilio.' : 'Log in to your workspace.';
+      $('password').autocomplete = up ? 'new-password' : 'current-password';
+    });
+    $('form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      $('err').classList.add('hidden');
+      $('submit').disabled = true;
+      try {
+        const r = await fetch('/api/auth/' + mode, {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ email: $('email').value, password: $('password').value, name: $('name').value }),
+        });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.error || 'Failed');
+        location.href = '/app';
+      } catch (err) {
+        $('err').textContent = err.message;
+        $('err').classList.remove('hidden');
+      } finally {
+        $('submit').disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

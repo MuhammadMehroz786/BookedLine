@@ -1,0 +1,332 @@
+'use strict';
+// Agent config: shape + normalisation, the GPT-Live prompts and tools built from it,
+// and "draft an agent from a website" (scan + BUILD_MODEL).
+
+const llm = require('./llm');
+const { S } = llm;
+const { runScan } = require('./scan-worker'); // scans run off the main thread
+const { str, clip } = require('./util');
+
+const VOICES = ['marin', 'cedar', 'alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse'];
+
+const DEFAULTS = {
+  name: 'New agent',
+  agentName: 'Alex',
+  company: '',
+  role: 'event_manager',
+  customRole: '',
+  voice: 'marin',
+  language: 'English',
+  greeting: '',
+  outboundGreeting: '',
+  goal: '',
+  knowledge: '',
+  rules: '',
+  website: '',
+  transferNumber: '',
+  allowEndCall: true,
+  webSearch: false,
+  maxMinutes: 10,
+  captureFields: 'name, phone number, reason for calling',
+  webhookUrl: '',
+  phoneNumber: '',
+  phoneNumberSid: '',
+};
+
+// Role presets. `desc` goes into the prompt ("You are <desc>"); `goal` and `capture` pre-fill new agents.
+const DEFAULT_ROLE = 'event_manager';
+const ROLES = {
+  // Events (event planning / production companies)
+  event_manager: {
+    group: 'Events', label: 'Event manager',
+    desc: 'an event manager who handles every kind of event call: new inquiries, questions from existing clients, scheduling and logistics',
+    goal: 'Answer questions about the services from the knowledge base. For a new event, find out the event type, date, guest count, venue or location and budget, then book a planning call with the team. For existing clients, note what they need and promise a follow-up from their planner.',
+    capture: 'name, phone number, email, event type, event date, guest count, venue or location, budget range',
+  },
+  event_lead: {
+    group: 'Events', label: 'Event inquiry qualifier',
+    desc: 'an event planning coordinator who qualifies new event inquiries and books discovery calls with a senior planner',
+    goal: 'Find out what kind of event the caller is planning (private or corporate), the date, guest count, location or venue ideas and rough budget, then book a discovery call with a senior planner.',
+    capture: 'name, phone number, email, event type, event date, guest count, location or venue, budget range',
+  },
+  event_private: {
+    group: 'Events', label: 'Private event concierge',
+    desc: 'a warm private event concierge for birthdays, anniversaries, engagement parties, bar and bat mitzvahs, private dinners and holiday gatherings',
+    goal: 'Help the caller describe their private celebration: occasion, date, guest count, venue or residence, style and budget. Mention typical lead times, then arrange a consultation with a planner.',
+    capture: 'name, phone number, occasion, event date, guest count, venue or residence, budget range',
+  },
+  event_corporate: {
+    group: 'Events', label: 'Corporate events coordinator',
+    desc: 'a corporate events coordinator for galas, holiday parties, product launches, conferences, team building and executive dinners',
+    goal: 'Understand the company, the event objective, date, headcount, venue needs and production needs (AV, stage, catering, talent), then set up a planning call with the account team.',
+    capture: 'name, company, phone number, email, event type, event date, headcount, production needs, budget range',
+  },
+  event_vendor: {
+    group: 'Events', label: 'Vendor coordinator',
+    desc: 'a vendor coordinator who speaks with AV, catering, decor, entertainment and talent vendors',
+    goal: 'Confirm or collect load-in times, delivery windows, insurance certificates, staffing and run-of-show details from the vendor, and note anything that needs a planner to follow up.',
+    capture: 'vendor name, company, phone number, event, load-in time, insurance status, open issues',
+  },
+
+  // Home services
+  plumber: {
+    group: 'Home services', label: 'Plumbing dispatcher',
+    desc: 'a plumbing company dispatcher who triages problems, flags emergencies and books plumber visits',
+    goal: 'Find out the plumbing problem and how urgent it is. For burst pipes, flooding, sewage backups or gas smells, treat it as an emergency: give basic safety steps (shut off the main water valve; for gas, leave the property and call the gas company) and flag it for immediate dispatch. Otherwise collect the address and a preferred time window and book a visit.',
+    capture: 'name, phone number, service address, problem description, emergency yes or no, preferred time window',
+  },
+};
+
+// Presets removed from the list. Agents that still use one keep working: they become a custom role
+// with the same wording, so nothing about their behaviour changes.
+const RETIRED_ROLES = {
+  receptionist: 'a friendly front-desk receptionist who answers questions and takes messages',
+  booking: 'an appointment setter who helps callers find a time and books or requests appointments',
+  sales: 'an outbound sales representative who qualifies interest and books a follow-up',
+  support: 'a customer support agent who resolves common questions and escalates the rest',
+  survey: 'a polite caller who runs a short survey or follow-up and records the answers',
+  event_venue: 'a venue sourcing liaison who answers venue availability and capacity questions',
+  event_dayof: 'a calm day-of event hotline agent who handles urgent calls during a live event',
+  event_callback: 'a friendly event planner assistant calling back people who submitted an event inquiry online',
+  event_nonprofit: 'a coordinator for charity galas, fundraisers and sponsor events',
+};
+
+const CUSTOM_ROLE = 'custom';
+
+// The role sentence used in prompts.
+function roleDesc(a) {
+  if (a.role === CUSTOM_ROLE) return a.customRole || ROLES[DEFAULT_ROLE].desc;
+  return (ROLES[a.role] || ROLES[DEFAULT_ROLE]).desc;
+}
+
+// Public list for the UI (presets in display order, then the custom option).
+function roleList() {
+  return [
+    ...Object.entries(ROLES).map(([id, r]) => ({ id, label: r.label, group: r.group, desc: r.desc, goal: r.goal, capture: r.capture })),
+    { id: CUSTOM_ROLE, label: 'Custom role…', group: '', desc: '', goal: '', capture: '' },
+  ];
+}
+
+const E164 = /^\+[1-9]\d{6,14}$/;
+
+function normalize(input = {}) {
+  const a = { ...DEFAULTS };
+  for (const k of Object.keys(DEFAULTS)) {
+    const v = input[k];
+    if (v === undefined || v === null) continue;
+    if (typeof DEFAULTS[k] === 'boolean') a[k] = !!v;
+    else if (typeof DEFAULTS[k] === 'number') a[k] = Number(v);
+    else a[k] = str(v);
+  }
+  a.name = clip(a.name || DEFAULTS.name, 80);
+  a.agentName = clip(a.agentName || DEFAULTS.agentName, 40);
+  a.company = clip(a.company, 120);
+  if (RETIRED_ROLES[a.role]) {
+    if (!a.customRole) a.customRole = RETIRED_ROLES[a.role];
+    a.role = CUSTOM_ROLE;
+  }
+  if (!ROLES[a.role] && a.role !== CUSTOM_ROLE) a.role = DEFAULT_ROLE;
+  a.customRole = clip(a.customRole, 300);
+  if (!VOICES.includes(a.voice)) a.voice = 'marin';
+  a.language = clip(a.language || 'English', 40);
+  a.greeting = clip(a.greeting, 400);
+  a.outboundGreeting = clip(a.outboundGreeting, 400);
+  a.goal = clip(a.goal, 1000);
+  a.knowledge = clip(a.knowledge, 20000);
+  a.rules = clip(a.rules, 4000);
+  a.captureFields = clip(a.captureFields, 300);
+  a.maxMinutes = Math.min(60, Math.max(1, Math.round(a.maxMinutes) || 10));
+  a.transferNumber = a.transferNumber.replace(/[\s()-]/g, '');
+  if (a.transferNumber && !E164.test(a.transferNumber)) a.transferNumber = '';
+  if (a.webhookUrl && !/^https:\/\//i.test(a.webhookUrl)) a.webhookUrl = '';
+  return a;
+}
+
+function validate(a) {
+  const errs = [];
+  if (!a.company) errs.push('Company / business name is required');
+  if (!a.goal) errs.push('Describe what the agent should achieve on calls');
+  return errs;
+}
+
+// ---------------------------------------------------------------- prompts
+
+function fill(template, vars) {
+  return String(template || '').replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k) => (vars[k] != null && vars[k] !== '' ? String(vars[k]) : ''));
+}
+
+function opening(a, { direction, contact }) {
+  const vars = { agent: a.agentName, company: a.company, name: contact?.name || '' };
+  if (direction === 'outbound') {
+    const t = a.outboundGreeting || `Hi${contact?.name ? ' {{name}}' : ''}, this is {{agent}} calling from {{company}}. Do you have a quick minute?`;
+    return fill(t, vars).replace(/\s+,/g, ',').replace(/\s{2,}/g, ' ').trim();
+  }
+  return fill(a.greeting || 'Thanks for calling {{company}}, this is {{agent}}. How can I help you today?', vars).trim();
+}
+
+function callContext({ direction, contact, from, to }) {
+  const lines = [];
+  if (direction === 'outbound') {
+    lines.push('This is an OUTBOUND call: you called them. Introduce yourself and the reason for the call early.');
+    if (contact?.name) lines.push(`You are calling: ${contact.name}.`);
+    if (contact?.notes) lines.push(`Notes about this contact / reason for the call: ${contact.notes}`);
+    if (to) lines.push(`Their number: ${to}.`);
+  } else if (direction === 'inbound') {
+    lines.push('This is an INBOUND call: they called the business.');
+    if (from) lines.push(`Caller ID: ${from} (you may confirm it as their callback number).`);
+  } else {
+    lines.push('This is a test call from the agent builder. Behave exactly as on a real call.');
+  }
+  lines.push(`Current date and time (UTC): ${new Date().toISOString().slice(0, 16).replace('T', ' ')}.`);
+  return lines.join('\n');
+}
+
+function voicePrompt(a, ctx) {
+  return [
+    `You are ${a.agentName}, a voice agent on a live phone call for ${a.company}. You are ${roleDesc(a)}.`,
+    `Speak ${a.language}. If the caller clearly speaks another language, switch to it.`,
+    '',
+    '# Goal',
+    a.goal,
+    '',
+    '# Call',
+    callContext(ctx),
+    '',
+    '# How to talk on the phone',
+    '- Keep turns short: one or two sentences, then let the caller speak. Ask one question at a time.',
+    '- Sound natural and warm, not scripted. Use contractions. No lists, markdown, or emojis.',
+    '- Read numbers, times and prices the way a person says them. Never read out URLs; say "our website" instead.',
+    '- Confirm important details back (names, phone numbers, dates) before relying on them.',
+    `- Collect when relevant: ${a.captureFields}. When you have them, save them with the save_details tool.`,
+    '- Only state facts from the business knowledge below. If you do not know, say so and offer to take a message.',
+    '- Never invent prices, availability, policies or promises.',
+    a.transferNumber ? '- If the caller asks for a human, or the issue needs one, say you will connect them and use the transfer_call tool.' : '- There is no human to transfer to; offer to take a message instead.',
+    a.allowEndCall ? '- When the conversation is clearly finished, say one short goodbye and stop talking; then hand off to your backend to run end_call. The call also ends automatically a few seconds after your goodbye.' : '',
+    '- If you reach voicemail or an automated system on an outbound call, leave one short message and end the call.',
+    '',
+    a.rules ? '# Rules from the business (always follow)\n' + a.rules + '\n' : '',
+    '# Business knowledge',
+    a.knowledge || `(No extra knowledge provided. You represent ${a.company}.)`,
+  ]
+    .filter((l) => l !== '')
+    .join('\n');
+}
+
+function backendPrompt(a, ctx) {
+  return [
+    `You are the reasoning backend for ${a.agentName}, the phone agent of ${a.company}.`,
+    'The voice model delegates questions and tool calls to you. Answer briefly, in plain spoken language, using only the business knowledge below.',
+    'Use save_details as soon as the caller gives contact details or the reason for the call. When the caller says goodbye or the conversation is clearly finished, call end_call. Use transfer_call only when the caller asks for a human or the voice agent requests it. Your text replies are read by the voice agent, not the caller: keep them to one short factual line.',
+    '',
+    '# Goal',
+    a.goal,
+    '',
+    '# Call',
+    callContext(ctx),
+    '',
+    a.rules ? '# Rules\n' + a.rules + '\n' : '',
+    '# Business knowledge',
+    a.knowledge || '(none provided)',
+  ]
+    .filter((l) => l !== '')
+    .join('\n');
+}
+
+function tools(a) {
+  const t = [
+    {
+      type: 'function',
+      name: 'save_details',
+      description: `Save information the caller gave (${a.captureFields}). Call again whenever you learn more.`,
+      parameters: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: 'Caller name, empty if unknown' },
+          phone: { type: 'string', description: 'Callback number, empty if unknown' },
+          email: { type: 'string', description: 'Email, empty if unknown' },
+          reason: { type: 'string', description: 'Why they called / what they want' },
+          notes: { type: 'string', description: 'Anything else worth passing on (preferred times, answers, etc.)' },
+        },
+        required: ['name', 'phone', 'email', 'reason', 'notes'],
+        additionalProperties: false,
+      },
+    },
+  ];
+  if (a.allowEndCall) {
+    t.push({
+      type: 'function',
+      name: 'end_call',
+      description: 'Hang up after the goodbye has been said.',
+      parameters: { type: 'object', properties: { reason: { type: 'string' } }, required: ['reason'], additionalProperties: false },
+    });
+  }
+  if (a.transferNumber) {
+    t.push({
+      type: 'function',
+      name: 'transfer_call',
+      description: 'Transfer the caller to a human at the business. Tell the caller first.',
+      parameters: { type: 'object', properties: { reason: { type: 'string' } }, required: ['reason'], additionalProperties: false },
+    });
+  }
+  if (a.webSearch) t.push({ type: 'web_search' });
+  return t;
+}
+
+// ---------------------------------------------------------------- draft from website
+
+const DRAFT_SCHEMA = S.obj({
+  company: S.str('Business name as the site states it'),
+  agentName: S.str('A friendly first name for the voice agent'),
+  greeting: S.str('Inbound greeting, one sentence, may use {{agent}} and {{company}}'),
+  outboundGreeting: S.str('Outbound opener, one or two sentences, may use {{agent}}, {{company}}, {{name}}'),
+  goal: S.str('What the agent should achieve on calls, 2-4 sentences'),
+  knowledge: S.str('Plain-text knowledge base for a phone agent: what the business does, services, prices, hours, location, contact, policies, FAQs. Only facts stated on the pages. Short lines, grouped under simple headings.'),
+  rules: S.str('Short list of guardrails specific to this business (one per line)'),
+});
+
+function draftPrompt({ role, customRole, goalHint, pages }) {
+  return [
+    'You configure an AI phone agent for a business, from its website.',
+    `The agent's role: ${roleDesc({ role, customRole })}.`,
+    goalHint ? `The owner says the agent should: ${goalHint}` : '',
+    'Write everything for spoken phone conversations. Use ONLY facts stated in the pages; leave out anything not stated. Never invent prices, hours or policies.',
+    '',
+    'PAGES:',
+    ...pages.map((p) => `--- ${p.url} (${p.title || ''})\n${clip(p.text, 3500)}`),
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+async function draftFromWebsite({ website, role, customRole, goalHint, apiKey, log = () => {} }) {
+  const scan = await runScan(website);
+  const pages = scan.pages.slice(0, 10);
+  const contacts = [scan.contacts.phones.length ? `Phone: ${scan.contacts.phones.slice(0, 3).join(', ')}` : '', scan.contacts.emails.length ? `Email: ${scan.contacts.emails.slice(0, 3).join(', ')}` : '']
+    .filter(Boolean)
+    .join('\n');
+  const out = await llm.json({
+    apiKey,
+    model: llm.MODELS.build(),
+    name: 'agent_draft',
+    schema: DRAFT_SCHEMA,
+    effort: 'low',
+    maxTokens: 6000,
+    system: 'You write configuration for AI phone agents. Output JSON only.',
+    user: draftPrompt({ role, customRole, goalHint, pages }) + (contacts ? `\n\nCONTACT DETAILS FOUND:\n${contacts}` : ''),
+    mock: () => {
+      const title = (pages[0]?.title || 'Your business').split(/[|\-–]/)[0].trim();
+      return {
+        company: title,
+        agentName: 'Alex',
+        greeting: 'Thanks for calling {{company}}, this is {{agent}}. How can I help?',
+        outboundGreeting: 'Hi {{name}}, this is {{agent}} from {{company}}. Have you got a quick minute?',
+        goal: goalHint || 'Answer questions about the business and take a message with the caller name, number and reason.',
+        knowledge: pages.map((p) => `${p.title}\n${clip(p.text, 400)}`).join('\n\n') + (contacts ? '\n\n' + contacts : ''),
+        rules: 'Never quote prices that are not listed.\nNever give medical, legal or financial advice.',
+      };
+    },
+  });
+  return { draft: out, pagesRead: scan.pages.length };
+}
+
+module.exports = { VOICES, ROLES, CUSTOM_ROLE, roleDesc, roleList, DEFAULTS, E164, normalize, validate, opening, voicePrompt, backendPrompt, tools, draftFromWebsite, DRAFT_SCHEMA };
