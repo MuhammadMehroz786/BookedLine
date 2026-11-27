@@ -27,8 +27,10 @@ need a public https URL that Twilio can reach: deploy, or run a tunnel (e.g. `ng
 
 ## Deploy on Railway
 
-1. New project from this GitHub repo (Railway GitHub service). Railway builds it natively with Railpack (no Dockerfile);
-   `railway.json` sets the start command, the `/api/health` healthcheck and graceful deploy draining.
+1. New project from this GitHub repo (Railway GitHub service). Railway builds it natively with Railpack (no Dockerfile)
+   and starts it with `npm start`. Set healthcheck path `/api/health` in the service settings.
+   For deploys that never cut live calls, set `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=900` and
+   `RAILWAY_DEPLOYMENT_OVERLAP_SECONDS=30` on the service.
 2. Add a Postgres service and reference its `DATABASE_URL` in the app service.
 3. Set variables: `SESSION_SECRET` (long random string, keep it stable) and
    `PUBLIC_BASE_URL` (your Railway domain, e.g. `https://voice-factory.up.railway.app`).
@@ -43,7 +45,7 @@ need a public https URL that Twilio can reach: deploy, or run a tunnel (e.g. `ng
   database heartbeat. Rate limits are per replica.
 - **Capacity:** each replica carries at most `MAX_ACTIVE_CALLS` (default 100) live calls. Beyond that, new inbound
   callers hear a polite busy message, and test or outbound calls get a 503, instead of degrading every call.
-- **Zero-drop deploys:** `railway.json` sets `overlapSeconds` 30 and `drainingSeconds` 900. On SIGTERM the old
+- **Zero-drop deploys:** the service variables `RAILWAY_DEPLOYMENT_OVERLAP_SECONDS=30` and `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=900` make Railway overlap and drain deploys. On SIGTERM the old
   replica stops taking calls and lets live ones finish (up to 15 min), then exits.
 - **Website scans** run in worker threads (`SCAN_CONCURRENCY`, default 2 per replica), so imports never stall call audio.
 - Load-tested: 50 concurrent HD browser calls on one process, 0 errors, 0 cross-talk, 3 ms median / 6 ms p99 relay

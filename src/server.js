@@ -589,7 +589,7 @@ async function main() {
   const shutdown = async (signal) => {
     if (shuttingDown) return;
     shuttingDown = true;
-    // Matches drainingSeconds in railway.json; keep them in sync if you change one.
+    // Matches the RAILWAY_DEPLOYMENT_DRAINING_SECONDS service variable (900) set on Railway.
     const windowSec = Number(process.env.RAILWAY_DEPLOYMENT_DRAINING_SECONDS || process.env.DRAIN_SECONDS || 900);
     const waitMs = Math.max(0, windowSec - 5) * 1000;
     console.log(`[server] ${signal}: draining ${live.active.size} live call(s) for up to ${waitMs / 1000}s`);
