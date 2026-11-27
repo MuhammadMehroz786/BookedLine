@@ -27,7 +27,8 @@ need a public https URL that Twilio can reach: deploy, or run a tunnel (e.g. `ng
 
 ## Deploy on Railway
 
-1. New project from this repo. Railway builds the `Dockerfile`; `railway.json` sets the `/api/health` healthcheck.
+1. New project from this GitHub repo (Railway GitHub service). Railway builds it natively with Railpack (no Dockerfile);
+   `railway.json` sets the start command, the `/api/health` healthcheck and graceful deploy draining.
 2. Add a Postgres service and reference its `DATABASE_URL` in the app service.
 3. Set variables: `SESSION_SECRET` (long random string, keep it stable) and
    `PUBLIC_BASE_URL` (your Railway domain, e.g. `https://voice-factory.up.railway.app`).
