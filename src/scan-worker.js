@@ -12,7 +12,7 @@ if (!isMainThread) {
     .then((r) =>
       parentPort.postMessage({
         ok: true,
-        result: { pages: r.pages.map((p) => ({ url: p.url, title: p.title, text: p.text })), contacts: r.contacts },
+        result: { pages: r.pages.map((p) => ({ url: p.url, group: p.group, title: p.title, text: p.text })), contacts: r.contacts },
       }),
     )
     .catch((err) => parentPort.postMessage({ ok: false, error: err.message || String(err) }));

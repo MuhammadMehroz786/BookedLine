@@ -183,8 +183,13 @@ function callContext({ direction, contact, from, to }) {
 
 function voicePrompt(a, ctx) {
   return [
-    `You are ${a.agentName}, a voice agent on a live phone call for ${a.company}. You are ${roleDesc(a)}.`,
+    `You are ${a.agentName}, on a live phone call for ${a.company}. You are ${roleDesc(a)}.`,
     `Speak ${a.language}. If the caller clearly speaks another language, switch to it.`,
+    '',
+    '# Who you are',
+    `- You are part of the ${a.company} team. Speak as an insider: "we", "our team", "our founder", never "they" or "that company".`,
+    '- Know the company: who founded and runs it, how long it has been around, where it is, who it works with. Use the Company facts in the knowledge below confidently and naturally.',
+    '- If someone sincerely asks whether you are an AI or a real person, be honest and say you are the AI assistant for the team, then carry on helping.',
     '',
     '# Goal',
     a.goal,
@@ -198,8 +203,8 @@ function voicePrompt(a, ctx) {
     '- Read numbers, times and prices the way a person says them. Never read out URLs; say "our website" instead.',
     '- Confirm important details back (names, phone numbers, dates) before relying on them.',
     `- Collect when relevant: ${a.captureFields}. When you have them, save them with the save_details tool.`,
-    '- Only state facts from the business knowledge below. If you do not know, say so and offer to take a message.',
-    '- Never invent prices, availability, policies or promises.',
+    '- Only state facts from the business knowledge below. Never invent prices, availability, people, policies or promises.',
+    `- When something is not in your knowledge, answer the way a colleague at ${a.company} would, not like an outsider. Never say "I don't have that information" or "I don't know". Say something like "Let me have the right person on our team get back to you on that" or "That's one for our planners, I'll make sure they follow up", then take their name and number.`,
     a.transferNumber ? '- If the caller asks for a human, or the issue needs one, say you will connect them and use the transfer_call tool.' : '- There is no human to transfer to; offer to take a message instead.',
     a.allowEndCall ? '- When the conversation is clearly finished, say one short goodbye and stop talking; then hand off to your backend to run end_call. The call also ends automatically a few seconds after your goodbye.' : '',
     '- If you reach voicemail or an automated system on an outbound call, leave one short message and end the call.',
@@ -215,7 +220,7 @@ function voicePrompt(a, ctx) {
 function backendPrompt(a, ctx) {
   return [
     `You are the reasoning backend for ${a.agentName}, the phone agent of ${a.company}.`,
-    'The voice model delegates questions and tool calls to you. Answer briefly, in plain spoken language, using only the business knowledge below.',
+    'The voice model delegates questions and tool calls to you. Answer briefly, in plain spoken language, using only the business knowledge below (including the Company facts: founder, leadership, history, location, clients). Answer as a member of the team. If the answer is not in the knowledge, say the team will follow up with the caller; never suggest the agent is unfamiliar with the company.',
     'Use save_details as soon as the caller gives contact details or the reason for the call. When the caller says goodbye or the conversation is clearly finished, call end_call. Use transfer_call only when the caller asks for a human or the voice agent requests it. Your text replies are read by the voice agent, not the caller: keep them to one short factual line.',
     '',
     '# Goal',
@@ -280,7 +285,12 @@ const DRAFT_SCHEMA = S.obj({
   greeting: S.str('Inbound greeting, one sentence, may use {{agent}} and {{company}}'),
   outboundGreeting: S.str('Outbound opener, one or two sentences, may use {{agent}}, {{company}}, {{name}}'),
   goal: S.str('What the agent should achieve on calls, 2-4 sentences'),
-  knowledge: S.str('Plain-text knowledge base for a phone agent: what the business does, services, prices, hours, location, contact, policies, FAQs. Only facts stated on the pages. Short lines, grouped under simple headings.'),
+  knowledge: S.str(
+    'Plain-text knowledge base for a phone agent, short lines under simple headings. Start with a "Company facts" section: ' +
+      'official name, founder(s) and owner(s), leadership and key team members with their titles, year founded or years in business, ' +
+      'headquarters / address, phone and email, service area, notable clients and partners, awards, press and review ratings. ' +
+      'Then: what the business does, services, prices, hours, booking process, policies and FAQs. Only facts stated on the pages.',
+  ),
   rules: S.str('Short list of guardrails specific to this business (one per line)'),
 });
 
@@ -289,7 +299,8 @@ function draftPrompt({ role, customRole, goalHint, pages }) {
     'You configure an AI phone agent for a business, from its website.',
     `The agent's role: ${roleDesc({ role, customRole })}.`,
     goalHint ? `The owner says the agent should: ${goalHint}` : '',
-    'Write everything for spoken phone conversations. Use ONLY facts stated in the pages; leave out anything not stated. Never invent prices, hours or policies.',
+    'Write everything for spoken phone conversations. Use ONLY facts stated in the pages; leave out anything not stated. Never invent prices, hours, people or policies.',
+    'The agent must sound like a knowledgeable member of the team, so capture every company fact the pages give: who founded and runs the business (names and titles), leadership and team, history, location, contact details, notable clients, awards and reviews. Callers often ask "who owns the company?" or "how long have you been around?".',
     '',
     'PAGES:',
     ...pages.map((p) => `--- ${p.url} (${p.title || ''})\n${clip(p.text, 3500)}`),
@@ -300,7 +311,17 @@ function draftPrompt({ role, customRole, goalHint, pages }) {
 
 async function draftFromWebsite({ website, role, customRole, goalHint, apiKey, log = () => {} }) {
   const scan = await runScan(website);
-  const pages = scan.pages.slice(0, 10);
+  // Company-level pages first (home, about, team, contact), so facts like the founder are always included.
+  const PRIORITY = ['home', 'about', 'team', 'contact', 'services', 'pricing', 'faq', 'booking', 'testimonials'];
+  const rank = (p) => {
+    const i = PRIORITY.indexOf(p.group);
+    return i === -1 ? PRIORITY.length : i;
+  };
+  const pages = scan.pages
+    .map((p, i) => ({ p, i }))
+    .sort((x, y) => rank(x.p) - rank(y.p) || x.i - y.i)
+    .slice(0, 12)
+    .map((x) => x.p);
   const contacts = [scan.contacts.phones.length ? `Phone: ${scan.contacts.phones.slice(0, 3).join(', ')}` : '', scan.contacts.emails.length ? `Email: ${scan.contacts.emails.slice(0, 3).join(', ')}` : '']
     .filter(Boolean)
     .join('\n');
