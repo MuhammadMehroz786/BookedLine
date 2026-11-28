@@ -96,6 +96,34 @@ so inbound, outbound and browser test calls all run through one bridge (`src/liv
 **Webhook payload** (`call.completed`): `callId, agentId, agent, company, direction, from, to, contact, startedAt,
 endedAt, durationSec, endedReason, captured, analysis{summary,outcome,sentiment,followUp}, transcript[]`.
 
+## Lead forms, follow-up calls and the CRM
+
+**Forms** (sidebar → Forms), two tabs per form:
+
+1. **Form**: page heading, description, thank-you message, and the fields (short/long text, email, phone,
+   dropdown, number, date, checkbox; required or not). Share the public link `/f/<formId>` or embed it with the
+   iframe snippet. The page is unbranded light/dark, mobile-friendly, has a honeypot and a per-IP rate limit, and
+   normalises phone numbers to E.164 (default country code per form).
+2. **Follow-up call**: turn automatic calls on, pick the calling agent (its voice, persona, knowledge and Twilio
+   number are used), set the delay, then write the script: opening line ("you just filled in our form"), a
+   one-line description of the business, the questions to ask (in order), and the closing. **Test the follow-up
+   call** runs the exact script in the browser as a simulated call, without Twilio.
+
+When calls are on, the form shows a required consent checkbox; each submission stores the consent text, time and IP.
+
+**CRM** (sidebar → CRM): every submission with its form answers, call status (Queued, Calling, Answered,
+No answer, Failed), the answers collected on the call, an AI summary, a link to the transcript, and GoHighLevel
+sync status. Leads can be called again or resynced.
+
+**GoHighLevel** (Credentials): a sub-account Private Integration token (`contacts.readonly`, `contacts.write`) plus
+the Location ID. On submit the contact is upserted (matched by email/phone), tagged, and given a note with the form
+answers; after the call a second note carries the summary and answers, plus an optional "answered" tag.
+
+**Call queue:** submissions wait in the database (`callStatus=scheduled`, `callAt`). Every replica polls every 10 s
+and claims due leads with `FOR UPDATE SKIP LOCKED`, so each lead is dialled exactly once, survives restarts, and
+waits a minute and retries if the replica is at capacity. Answers are saved live by a `save_answers` tool and
+re-extracted from the transcript after the call.
+
 ## Layout
 
 ```
@@ -105,10 +133,13 @@ src/agents.js   Agent config, prompt + tool generation, draft-from-website
 src/calls.js    Call records (serialised patches), AI summary, webhook delivery
 src/twilio.js   Per-user Twilio clients, number attach/detach, outbound calls, TwiML, signature validation
 src/secrets.js  HMAC tokens, scrypt passwords, AES-256-GCM credential encryption
-src/store.js    Postgres or JSON-file store (users, agents, calls); atomic call patches + exactly-once finalize
+src/store.js    Postgres or JSON-file store (users, agents, calls, forms, submissions); atomic patches, queue claims
 src/scan-worker.js  Runs website scans in worker threads (queued, time-limited)
+src/forms.js    Lead forms: config, public view, submissions, DB call queue + dialer, follow-up scripts, answer extraction
+src/ghl.js      GoHighLevel API v2: verify, upsert contact, tags, notes
 src/scan.js     Website scan (reused)      src/llm.js  OpenAI JSON calls (reused)      src/util.js (reused)
-public/         index.html (sign in), app.html/app.js/app.css (dashboard), tester.js (browser mic ↔ mu-law)
+public/         index.html (sign in), app.html/app.js/app.css (dashboard), leads.js (Forms + CRM),
+                form.html (public lead form), tester.js (browser mic, HD PCM / mu-law)
 scripts/        check.js, smoke.js
 ```
 

@@ -13,6 +13,8 @@ const agents = require('./agents');
 const calls = require('./calls');
 const tw = require('./twilio');
 const live = require('./live');
+const forms = require('./forms');
+const ghl = require('./ghl');
 const llm = require('./llm');
 const { uid, str, clip, validEmail } = require('./util');
 
@@ -135,7 +137,41 @@ app.get('/api/health', (req, res) => {
 
 app.get('/', (req, res) => res.sendFile(path.join(PUBLIC, 'index.html')));
 app.get('/app', (req, res) => res.sendFile(path.join(PUBLIC, 'app.html')));
+// Public lead form. Embeddable on the customer's own site (iframe), so framing is allowed here only.
+app.get('/f/:id', (req, res) => {
+  res.removeHeader('X-Frame-Options');
+  res.set('Content-Security-Policy', 'frame-ancestors *');
+  res.set('Cache-Control', 'no-cache');
+  res.sendFile(path.join(PUBLIC, 'form.html'));
+});
 app.use(express.static(PUBLIC, { index: false, maxAge: 0 }));
+
+// ---------- public form API (no login)
+
+async function formCompany(row) {
+  const f = forms.normalize(row.data);
+  const agent = f.call.agentId ? await store.getAgent(f.call.agentId) : null;
+  if (agent && agent.user_id === row.user_id && agent.data.company) return agent.data.company;
+  const owner = await store.getUser(row.user_id);
+  return owner?.data?.name || '';
+}
+
+app.get('/api/public/forms/:id', wrap(async (req, res) => {
+  const row = await store.getForm(req.params.id);
+  if (!row || !forms.normalize(row.data).active) return res.status(404).json({ error: 'This form is not available' });
+  res.set('Cache-Control', 'no-store');
+  res.json(forms.publicView(row, await formCompany(row)));
+}));
+
+app.post('/api/public/forms/:id/submit', wrap(async (req, res) => {
+  const row = await store.getForm(req.params.id);
+  if (!row) return res.status(404).json({ error: 'This form is not available' });
+  // Honeypot: bots fill the hidden "website" field. Pretend success, store nothing.
+  if (str(req.body?.website)) return res.json({ ok: true });
+  if (rateLimited(`form|${req.ip}`, 10, 10 * 60 * 1000)) throw httpError(429, 'Too many submissions. Please try again in a few minutes.');
+  await forms.submit(row, req.body, { ip: req.ip, userAgent: req.get('user-agent') || '', company: await formCompany(row) });
+  res.json({ ok: true, thankYou: forms.normalize(row.data).thankYou });
+}));
 
 // ---------- auth
 
@@ -203,8 +239,25 @@ function settingsView(u) {
   return {
     twilio: { connected: !!tw.creds(u), accountSid: t.accountSid || '', friendlyName: t.friendlyName || '', tokenHint: t.tokenHint || '' },
     openai: { ownKey: !!ownKey, keyHint: S.hint(ownKey), platformKey: !!process.env.OPENAI_API_KEY },
+    ghl: { connected: !!ghl.creds(u), locationId: u.data?.ghl?.locationId || '', tokenHint: u.data?.ghl?.tokenHint || '' },
   };
 }
+
+api.put('/settings/ghl', wrap(async (req, res) => {
+  const token = str(req.body?.token);
+  const locationId = str(req.body?.locationId);
+  if (!token || !locationId) throw httpError(400, 'Private Integration token and Location ID are required');
+  await ghl.verify(token, locationId);
+  const u = req.user;
+  u.data = { ...u.data, ghl: { tokenEnc: S.encrypt(token), tokenHint: S.hint(token), locationId } };
+  res.json(settingsView(await store.saveUser(u)));
+}));
+
+api.delete('/settings/ghl', wrap(async (req, res) => {
+  const u = req.user;
+  u.data = { ...u.data, ghl: {} };
+  res.json(settingsView(await store.saveUser(u)));
+}));
 
 api.get('/settings', (req, res) => res.json(settingsView(req.user)));
 
@@ -362,6 +415,124 @@ api.post('/agents/:id/test-webhook', wrap(async (req, res) => {
   }
 }));
 
+// forms (lead capture) + CRM
+
+async function ownedForm(req) {
+  const f = await store.getForm(req.params.id);
+  if (!f || f.user_id !== req.user.id) throw httpError(404, 'Form not found');
+  return f;
+}
+
+async function formView(row, req, counts) {
+  const f = forms.normalize(row.data);
+  const agent = f.call.agentId ? await store.getAgent(f.call.agentId) : null;
+  const mine = agent && agent.user_id === row.user_id ? agent : null;
+  return {
+    id: row.id,
+    ...f,
+    shareUrl: `${baseUrl(req)}/f/${row.id}`,
+    problems: forms.problems(f, mine),
+    leads: counts?.[row.id] || 0,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+api.get('/forms', wrap(async (req, res) => {
+  const [list, subs] = await Promise.all([store.listForms(req.user.id), store.listSubmissions(req.user.id, { limit: 5000 })]);
+  const counts = {};
+  for (const s of subs) counts[s.form_id] = (counts[s.form_id] || 0) + 1;
+  res.json({ forms: await Promise.all(list.map((f) => formView(f, req, counts))) });
+}));
+
+api.post('/forms', wrap(async (req, res) => {
+  const firstAgent = (await store.listAgents(req.user.id))[0];
+  const data = forms.normalize({ name: str(req.body?.name) || 'New form', call: { ...forms.DEFAULTS.call, agentId: firstAgent?.id || '' } });
+  const row = await store.saveForm({ id: uid('frm_'), user_id: req.user.id, data });
+  res.json({ form: await formView(row, req) });
+}));
+
+api.get('/forms/:id', wrap(async (req, res) => {
+  const row = await ownedForm(req);
+  const leads = (await store.listSubmissions(req.user.id, { formId: row.id, limit: 5000 })).length;
+  res.json({ form: await formView(row, req, { [row.id]: leads }) });
+}));
+
+api.put('/forms/:id', wrap(async (req, res) => {
+  const row = await ownedForm(req);
+  const data = forms.normalize({ ...row.data, ...req.body, call: { ...(row.data.call || {}), ...(req.body?.call || {}) }, ghl: { ...(row.data.ghl || {}), ...(req.body?.ghl || {}) } });
+  if (data.call.agentId) {
+    const a = await store.getAgent(data.call.agentId);
+    if (!a || a.user_id !== req.user.id) throw httpError(400, 'Choose one of your agents for follow-up calls');
+  }
+  row.data = data;
+  res.json({ form: await formView(await store.saveForm(row), req) });
+}));
+
+api.delete('/forms/:id', wrap(async (req, res) => {
+  const row = await ownedForm(req);
+  await store.deleteForm(row.id);
+  res.json({ ok: true });
+}));
+
+function leadView(s, { full = false } = {}) {
+  const d = s.data || {};
+  const v = {
+    id: s.id,
+    formId: s.form_id,
+    formName: d.formName,
+    contact: d.contact || {},
+    callStatus: d.callStatus,
+    callAt: d.callAt,
+    callAttempts: d.callAttempts || 0,
+    callError: d.callError || null,
+    callSummary: d.callSummary || '',
+    callOutcome: d.callOutcome || null,
+    callId: d.callId || null,
+    callDurationSec: d.callDurationSec || 0,
+    ghl: d.ghl || {},
+    created_at: s.created_at,
+  };
+  if (full) {
+    Object.assign(v, {
+      answers: (d.fields || []).filter((f) => d.answers?.[f.id] !== undefined).map((f) => ({ label: f.label, value: d.answers[f.id] })),
+      callAnswers: d.callAnswers || [],
+      consent: d.consent || null,
+      callEndedReason: d.callEndedReason || null,
+      callFinishedAt: d.callFinishedAt || null,
+    });
+  }
+  return v;
+}
+
+async function ownedLead(req) {
+  const s = await store.getSubmission(req.params.id);
+  if (!s || s.user_id !== req.user.id) throw httpError(404, 'Lead not found');
+  return s;
+}
+
+api.get('/leads', wrap(async (req, res) => {
+  const list = await store.listSubmissions(req.user.id, { formId: str(req.query.formId) || undefined, limit: 500 });
+  res.json({ leads: list.map((s) => leadView(s)) });
+}));
+
+api.get('/leads/:id', wrap(async (req, res) => res.json({ lead: leadView(await ownedLead(req), { full: true }) })));
+
+api.post('/leads/:id/call', wrap(async (req, res) => {
+  const s = await ownedLead(req);
+  if (['calling', 'dialing'].includes(s.data.callStatus)) throw httpError(409, 'A call to this lead is already in progress');
+  if (!s.data.contact?.phone) throw httpError(400, 'This lead has no valid phone number');
+  if (!s.data.consent?.given) throw httpError(400, 'This lead did not consent to calls');
+  if (rateLimited(`call|${req.user.id}`, 60, 60 * 60 * 1000)) throw httpError(429, 'Too many calls this hour');
+  res.json({ lead: leadView(await forms.scheduleNow(s), { full: true }) });
+}));
+
+api.post('/leads/:id/ghl', wrap(async (req, res) => {
+  const s = await ownedLead(req);
+  if (!ghl.creds(req.user)) throw httpError(400, 'Connect GoHighLevel under Credentials first');
+  res.json({ lead: leadView(await forms.syncToGhl(s.id), { full: true }) });
+}));
+
 // calls
 
 api.get('/calls', wrap(async (req, res) => {
@@ -461,6 +632,17 @@ server.on('upgrade', async (req, socket, head) => {
         // HD browser audio by default; hd=0 simulates the 8 kHz phone line exactly.
         hd: searchParams.get('hd') !== '0',
       };
+      // Testing a form's follow-up call: run the form's script as a simulated outbound call.
+      const formId = searchParams.get('form');
+      if (formId) {
+        const formRow = await store.getForm(formId);
+        if (!formRow || formRow.user_id !== user.id) throw new Error('forbidden');
+        const latest = (await store.listSubmissions(user.id, { formId, limit: 1 }))[0];
+        const contact = { name: sim.name || latest?.data?.contact?.name || 'Sam' };
+        sim.mode = 'outbound';
+        sim.name = contact.name;
+        sim.followUp = forms.followUpScript(forms.normalize(formRow.data), { contact, data: latest?.data || null });
+      }
       return testWss.handleUpgrade(req, socket, head, (ws) => onTestCall(ws, user, agent, sim));
     } catch {
       socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
@@ -527,15 +709,16 @@ async function onTestCall(ws, user, agent, sim) {
   // Simulated phone call in the browser: same bridge, prompts and tools as a real Twilio call.
   const own = agent.data.phoneNumber || '+15550100000';
   const other = sim.number || '+15550123456';
-  const call = await calls.createCall({
+  let call = await calls.createCall({
     user,
     agent,
     direction: 'web',
     simulate: sim.mode,
     from: sim.mode === 'outbound' ? own : other,
     to: sim.mode === 'outbound' ? other : own,
-    contact: sim.mode === 'outbound' ? { name: sim.name, notes: sim.notes } : null,
+    contact: sim.mode === 'outbound' ? { name: sim.name, notes: sim.followUp ? `Filled in the "${sim.followUp.formName}" form.` : sim.notes } : null,
   });
+  if (sim.followUp) call = await calls.patchCall(call.id, { followUp: sim.followUp });
   send({ event: 'call', callId: call.id });
   const bridge = live.startBridge({
     call,
@@ -583,6 +766,7 @@ async function main() {
   await store.init();
   const port = Number(process.env.PORT) || 3000;
   server.listen(port, '0.0.0.0', () => console.log(`[server] listening on :${port} (store: ${store.kind})`));
+  forms.startDialer(); // places queued form follow-up calls (safe on every replica)
   // Graceful shutdown (deploys): stop taking new calls, let live calls finish within the drain window that
   // Railway allows (RAILWAY_DEPLOYMENT_DRAINING_SECONDS / drainingSeconds), then end any stragglers.
   let shuttingDown = false;
@@ -593,6 +777,7 @@ async function main() {
     const windowSec = Number(process.env.RAILWAY_DEPLOYMENT_DRAINING_SECONDS || process.env.DRAIN_SECONDS || 900);
     const waitMs = Math.max(0, windowSec - 5) * 1000;
     console.log(`[server] ${signal}: draining ${live.active.size} live call(s) for up to ${waitMs / 1000}s`);
+    forms.stopDialer();
     const left = await live.drain(signal === 'SIGINT' ? 0 : waitMs);
     for (const b of live.active.values()) b.stop('server_shutdown');
     if (left) console.log(`[server] ended ${left} call(s) still live at shutdown`);

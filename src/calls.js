@@ -114,9 +114,10 @@ async function finalize(callId) {
     const agent = await store.getAgent(call.agent_id);
     if (!agent) return;
     let analysis;
+    const owner = await store.getUser(agent.user_id);
+    const apiKey = decrypt(owner?.data?.openaiKeyEnc) || process.env.OPENAI_API_KEY;
     try {
-      const owner = await store.getUser(agent.user_id);
-      analysis = await summarize(agent, call.data, decrypt(owner?.data?.openaiKeyEnc) || process.env.OPENAI_API_KEY);
+      analysis = await summarize(agent, call.data, apiKey);
     } catch (err) {
       analysis = { summary: '', outcome: 'other', sentiment: 'neutral', followUp: '', error: clip(err.message, 200) };
     }
@@ -125,6 +126,12 @@ async function finalize(callId) {
     const captured = { ...(call.data.captured || {}) };
     for (const [k, v] of Object.entries(details)) if (v && !captured[k]) captured[k] = clip(v, 300);
     call = await patchCall(callId, { analysis: rest, captured });
+    // Form follow-up calls report their answers back to the CRM row and GoHighLevel.
+    if (call.data.followUp?.submissionId) {
+      await require('./forms')
+        .onCallFinished(call, rest, apiKey)
+        .catch((err) => console.error('[calls] follow-up update failed', callId, err.message));
+    }
     const url = agent.data.webhookUrl;
     if (url && call.data.direction !== 'web') {
       let delivery;

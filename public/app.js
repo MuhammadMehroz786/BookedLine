@@ -87,6 +87,61 @@
     navigator.clipboard?.writeText(text).then(() => toast('Copied'), () => toast('Copy failed', true));
   }
 
+  // ---------------------------------------------------------------- in-app dialogs (never browser alert/confirm/prompt)
+
+  // Generic modal. Resolves with the input value (input mode), true (confirm mode), or null/false on cancel.
+  function dialog({ title, message = '', label = '', value = '', placeholder = '', hint = '', okLabel = 'OK', cancelLabel = 'Cancel', danger = false, input = false, required = true }) {
+    return new Promise((resolve) => {
+      const bg = document.createElement('div');
+      bg.className = 'modal-bg';
+      bg.innerHTML = `
+        <div class="modal dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+          <form class="card-body stack" id="dlgForm">
+            <div><h2 id="dlgTitle">${esc(title)}</h2>${message ? `<p class="muted small" style="margin-top:6px">${esc(message)}</p>` : ''}</div>
+            ${input ? `<div class="field"><label for="dlgInput">${esc(label)}</label><input type="text" id="dlgInput" value="${esc(value)}" placeholder="${esc(placeholder)}" autocomplete="off">${hint ? `<div class="hint">${esc(hint)}</div>` : ''}</div>` : ''}
+            <div class="row" style="justify-content:flex-end">
+              <button type="button" class="btn ghost" id="dlgCancel">${esc(cancelLabel)}</button>
+              <button class="btn ${danger ? 'end' : 'primary'}" id="dlgOk">${esc(okLabel)}</button>
+            </div>
+          </form>
+        </div>`;
+      document.body.appendChild(bg);
+      const field = $('#dlgInput', bg);
+      const finish = (result) => {
+        document.removeEventListener('keydown', onKey, true);
+        bg.remove();
+        resolve(result);
+      };
+      const cancel = () => finish(input ? null : false);
+      const onKey = (e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          cancel();
+        }
+      };
+      document.addEventListener('keydown', onKey, true);
+      $('#dlgCancel', bg).onclick = cancel;
+      bg.addEventListener('mousedown', (e) => e.target === bg && cancel());
+      $('#dlgForm', bg).onsubmit = (e) => {
+        e.preventDefault();
+        if (!input) return finish(true);
+        const v = field.value.trim();
+        if (required && !v) {
+          field.focus();
+          field.classList.add('invalid');
+          return;
+        }
+        finish(v);
+      };
+      setTimeout(() => (field ? (field.focus(), field.select()) : $('#dlgOk', bg).focus()), 0);
+    });
+  }
+  const ask = (opts) => dialog({ ...opts, input: true });
+  const confirmBox = (opts) => dialog(opts);
+
+  // Shared with leads.js (Forms + CRM views).
+  const VAF = (window.VAF = { views: {}, S, $, $$, esc, icon, api, toast, copyText, dur, when, main, ENDED, OUTCOME, ask, confirmBox, go: (h) => go(h), openCall: (id) => openCall(id), loadSettings: () => loadSettings() });
+
   // ---------------------------------------------------------------- routing
 
   function route() {
@@ -95,11 +150,13 @@
     $$('.nav-item').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
     if (view === 'calls') return renderCalls(id);
     if (view === 'settings') return renderSettings();
+    // Views registered by other scripts (leads.js: forms, crm).
+    if (VAF.views[view]) return VAF.views[view](id);
     return renderAgents(id);
   }
 
-  function go(hash) {
-    if (S.dirty && !confirm('You have unsaved changes. Leave without saving?')) return false;
+  async function go(hash) {
+    if (S.dirty && !(await confirmBox({ title: 'Discard unsaved changes?', message: 'You have changes that are not saved yet.', okLabel: 'Discard changes', cancelLabel: 'Keep editing', danger: true }))) return false;
     S.dirty = false;
     if (location.hash === '#' + hash) route();
     else location.hash = hash;
@@ -263,7 +320,8 @@
     } else if (t === 'knowledge') {
       body.innerHTML = `
         <div class="card"><div class="card-head"><div><h2>Knowledge base</h2><p>The only facts the agent is allowed to state.</p></div>
-          <button class="btn sm" id="reimport">${icon('globe')} Import from website</button></div><div class="card-body">
+          </div><div class="card-body">
+          <div class="field"><label>Import from a website</label><div class="copy"><input type="text" id="kWebsite" value="${esc(a.website || '')}" placeholder="emrgmedia.com"><button class="btn" id="reimport">${icon('globe')} Import</button></div><div class="hint">Reads up to 12 pages (home, about, team, contact, services…) and rewrites the knowledge below, including Company facts. Review it, then save.</div></div>
           ${field('knowledge', 'Business knowledge', area('knowledge', { cls: 'code', rows: 16, ph: 'Services, prices, hours, location, policies, FAQs…' }), `${(a.knowledge || '').length.toLocaleString()} / 20,000 characters`)}
         </div></div>
         <div class="card"><div class="card-head"><div><h2>Guardrails</h2><p>Hard rules the agent always follows.</p></div></div><div class="card-body">
@@ -400,7 +458,7 @@
   }
 
   async function deleteAgent() {
-    if (!confirm(`Delete "${S.draft.name}" and all of its call logs? Its Twilio number will be detached.`)) return;
+    if (!(await confirmBox({ title: `Delete ${S.draft.name}?`, message: 'All of its call logs are deleted too, and its Twilio number is detached. This cannot be undone.', okLabel: 'Delete agent', danger: true }))) return;
     try {
       await api('/agents/' + S.draft.id, { method: 'DELETE' });
       S.dirty = false;
@@ -422,11 +480,14 @@
   }
 
   async function reimport() {
-    const url = prompt('Website to import knowledge from:', S.draft.website || 'https://');
-    if (!url) return;
+    const url = $('#kWebsite').value.trim();
+    if (!url) {
+      $('#kWebsite').focus();
+      return toast('Enter the website to import from', true);
+    }
     const btn = $('#reimport');
     btn.disabled = true;
-    btn.textContent = 'Reading website…';
+    btn.textContent = 'Reading…';
     try {
       const { draft, pagesRead } = await api('/agents/draft', { body: { website: url, role: S.draft.role, goal: S.draft.goal } });
       S.draft.knowledge = draft.knowledge;
@@ -438,7 +499,7 @@
     } catch (err) {
       toast(err.message, true);
       btn.disabled = false;
-      btn.innerHTML = `${icon('globe')} Import from website`;
+      btn.innerHTML = `${icon('globe')} Import`;
     }
   }
 
@@ -882,6 +943,21 @@
           </form>
         </div>
         <div class="card">
+          <div class="card-head"><div><h2>GoHighLevel</h2><p>Form leads and follow-up call results are pushed to your sub-account as contacts, tags and notes.</p></div>
+            ${st.ghl.connected ? `<span class="pill ok"><span class="d"></span>Connected · ${esc(st.ghl.tokenHint)}</span>` : '<span class="pill"><span class="d"></span>Not connected</span>'}</div>
+          <form class="card-body" id="ghlForm">
+            <div class="grid2">
+              <div class="field"><label>Private Integration token</label><input type="password" id="ghlToken" class="mono" placeholder="${st.ghl.connected ? esc(st.ghl.tokenHint) + ' (saved)' : 'pit-…'}" autocomplete="off"></div>
+              <div class="field"><label>Location ID</label><input type="text" id="ghlLoc" class="mono" placeholder="Sub-account location ID" value="${esc(st.ghl.locationId)}" autocomplete="off"></div>
+            </div>
+            <div class="hint">In GoHighLevel: Settings → Private Integrations → Create, with the <span class="mono">contacts.readonly</span> and <span class="mono">contacts.write</span> scopes. The Location ID is under Settings → Business Profile.</div>
+            <div class="row" style="margin-top:16px;justify-content:flex-end">
+              ${st.ghl.connected ? '<button type="button" class="btn ghost danger" id="ghlOff">Disconnect</button>' : ''}
+              <button class="btn primary" id="ghlSave">${st.ghl.connected ? 'Update' : 'Verify and connect'}</button>
+            </div>
+          </form>
+        </div>
+        <div class="card">
           <div class="card-head"><div><h2>Runtime</h2><p>Server configuration, read only.</p></div></div>
           <div class="card-body"><dl class="kv">
             <dt>Voice model</dt><dd class="mono">${esc(S.me.models.live)}</dd>
@@ -910,7 +986,7 @@
       }
     };
     $('#twOff') && ($('#twOff').onclick = async () => {
-      if (!confirm('Disconnect Twilio? Agents stop answering and placing calls until you reconnect.')) return;
+      if (!(await confirmBox({ title: 'Disconnect Twilio?', message: 'Agents stop answering and placing calls until you reconnect.', okLabel: 'Disconnect', danger: true }))) return;
       S.settings = await api('/settings/twilio', { method: 'DELETE' });
       S.numbers = null;
       renderSettings();
@@ -929,6 +1005,26 @@
     };
     $('#oaOff') && ($('#oaOff').onclick = async () => {
       S.settings = await api('/settings/openai', { method: 'PUT', body: { apiKey: '' } });
+      renderSettings();
+    });
+    $('#ghlForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = $('#ghlSave');
+      btn.disabled = true;
+      btn.textContent = 'Verifying…';
+      try {
+        S.settings = await api('/settings/ghl', { method: 'PUT', body: { token: $('#ghlToken').value.trim(), locationId: $('#ghlLoc').value.trim() } });
+        toast('GoHighLevel connected');
+        renderSettings();
+      } catch (err) {
+        toast(err.message, true);
+        btn.disabled = false;
+        btn.textContent = 'Verify and connect';
+      }
+    };
+    $('#ghlOff') && ($('#ghlOff').onclick = async () => {
+      if (!(await confirmBox({ title: 'Disconnect GoHighLevel?', message: 'New leads and call results stop syncing until you reconnect.', okLabel: 'Disconnect', danger: true }))) return;
+      S.settings = await api('/settings/ghl', { method: 'DELETE' });
       renderSettings();
     });
   }

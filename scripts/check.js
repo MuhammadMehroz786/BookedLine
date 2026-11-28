@@ -29,7 +29,15 @@ for (const [name, schema] of [['agent_draft', agents.DRAFT_SCHEMA], ['call_summa
   }
 }
 const all = agents.normalize({ company: 'X', goal: 'y', transferNumber: '+14155550123', webSearch: true });
-for (const t of agents.tools(all).filter((t) => t.type === 'function')) {
+// Include a form follow-up script so save_answers is checked too.
+const formsMod = require('../src/forms');
+const fu = formsMod.followUpScript(formsMod.normalize({}), { contact: { name: 'Sam' } });
+const answersProblems = strictProblems(formsMod.answersSchema(fu.questions));
+if (answersProblems.length) {
+  failed++;
+  console.error('schema followup_answers:', answersProblems);
+}
+for (const t of agents.tools(all, { followUp: fu }).filter((t) => t.type === 'function')) {
   const p = strictProblems(t.parameters);
   if (p.length) {
     failed++;

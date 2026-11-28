@@ -1,6 +1,6 @@
 'use strict';
 // Storage: Postgres when DATABASE_URL is set, otherwise a JSON file at data/db.json.
-// Three document tables (users, agents, calls); each row is {id, owner keys, data, timestamps}.
+// Document tables (users, agents, calls, forms, submissions); each row is {id, owner keys, data, timestamps}.
 
 const fs = require('fs');
 const path = require('path');
@@ -12,7 +12,7 @@ const byNewest = (a, b) => (b.created_at || '').localeCompare(a.created_at || ''
 // ---------------------------------------------------------------- file store
 
 function fileStore(file) {
-  let db = { users: {}, agents: {}, calls: {} };
+  let db = { users: {}, agents: {}, calls: {}, forms: {}, submissions: {} };
   let timer = null;
   let writing = Promise.resolve();
 
@@ -46,7 +46,7 @@ function fileStore(file) {
     kind: 'file',
     async init() {
       try {
-        db = { users: {}, agents: {}, calls: {}, ...JSON.parse(fs.readFileSync(file, 'utf8')) };
+        db = { users: {}, agents: {}, calls: {}, forms: {}, submissions: {}, ...JSON.parse(fs.readFileSync(file, 'utf8')) };
       } catch (err) {
         if (err.code !== 'ENOENT') console.warn('[store] could not read', file, err.message);
       }
@@ -113,6 +113,51 @@ function fileStore(file) {
       if (!cur || cur.data?.finalizedAt) return null;
       return this.patchCallData(id, { finalizedAt: at });
     },
+    // forms
+    async listForms(userId) {
+      return Object.values(db.forms).filter((f) => f.user_id === userId).map(copy).sort(byNewest);
+    },
+    async getForm(id) {
+      return copy(db.forms[id]) || null;
+    },
+    async saveForm(f) {
+      return put('forms', f);
+    },
+    async deleteForm(id) {
+      delete db.forms[id];
+      for (const [k, s] of Object.entries(db.submissions)) if (s.form_id === id) delete db.submissions[k];
+      persist();
+    },
+    // submissions (CRM leads)
+    async listSubmissions(userId, { formId, limit = 500 } = {}) {
+      return Object.values(db.submissions)
+        .filter((s) => s.user_id === userId && (!formId || s.form_id === formId))
+        .sort(byNewest)
+        .slice(0, limit)
+        .map(copy);
+    },
+    async getSubmission(id) {
+      return copy(db.submissions[id]) || null;
+    },
+    async saveSubmission(s) {
+      return put('submissions', s);
+    },
+    async patchSubmissionData(id, patch) {
+      const cur = db.submissions[id];
+      if (!cur) return null;
+      cur.data = { ...(cur.data || {}), ...copy(patch) };
+      cur.updated_at = now();
+      persist();
+      return copy(cur);
+    },
+    // Atomically move due scheduled follow-up calls to "dialing" and return them.
+    async claimDueSubmissions(nowIso, limit) {
+      const due = Object.values(db.submissions)
+        .filter((s) => s.data?.callStatus === 'scheduled' && (s.data.callAt || '') <= nowIso)
+        .sort((a, b) => (a.data.callAt || '').localeCompare(b.data.callAt || ''))
+        .slice(0, limit);
+      return Promise.all(due.map((s) => this.patchSubmissionData(s.id, { callStatus: 'dialing', claimedAt: nowIso })));
+    },
   };
 }
 
@@ -150,6 +195,16 @@ function pgStore(url) {
           CREATE INDEX IF NOT EXISTS calls_user_idx ON calls(user_id, created_at DESC);
           CREATE INDEX IF NOT EXISTS calls_agent_idx ON calls(agent_id);
           CREATE INDEX IF NOT EXISTS calls_sid_idx ON calls(call_sid);
+          CREATE TABLE IF NOT EXISTS forms (
+            id text PRIMARY KEY, user_id text NOT NULL, data jsonb NOT NULL DEFAULT '{}',
+            created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
+          CREATE INDEX IF NOT EXISTS forms_user_idx ON forms(user_id);
+          CREATE TABLE IF NOT EXISTS submissions (
+            id text PRIMARY KEY, user_id text NOT NULL, form_id text NOT NULL, data jsonb NOT NULL DEFAULT '{}',
+            created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
+          CREATE INDEX IF NOT EXISTS submissions_user_idx ON submissions(user_id, created_at DESC);
+          CREATE INDEX IF NOT EXISTS submissions_form_idx ON submissions(form_id);
+          CREATE INDEX IF NOT EXISTS submissions_due_idx ON submissions ((data->>'callStatus'), (data->>'callAt'));
         `);
       } finally {
         await c.query('SELECT pg_advisory_unlock(727274002)').catch(() => {});
@@ -222,6 +277,56 @@ function pgStore(url) {
         `UPDATE calls SET data = data || jsonb_build_object('finalizedAt', $2::text), updated_at = now()
          WHERE id = $1 AND NOT (data ? 'finalizedAt') RETURNING *`,
         [id, at],
+      );
+    },
+    // forms
+    async listForms(userId) {
+      return q('SELECT * FROM forms WHERE user_id=$1 ORDER BY created_at DESC', [userId]);
+    },
+    async getForm(id) {
+      return one('SELECT * FROM forms WHERE id=$1', [id]);
+    },
+    async saveForm(f) {
+      return one(
+        `INSERT INTO forms (id, user_id, data) VALUES ($1,$2,$3)
+         ON CONFLICT (id) DO UPDATE SET data=EXCLUDED.data, updated_at=now() RETURNING *`,
+        [f.id, f.user_id, JSON.stringify(f.data || {})],
+      );
+    },
+    async deleteForm(id) {
+      await pool.query('DELETE FROM submissions WHERE form_id=$1', [id]);
+      await pool.query('DELETE FROM forms WHERE id=$1', [id]);
+    },
+    // submissions (CRM leads)
+    async listSubmissions(userId, { formId, limit = 500 } = {}) {
+      return formId
+        ? q('SELECT * FROM submissions WHERE user_id=$1 AND form_id=$2 ORDER BY created_at DESC LIMIT $3', [userId, formId, limit])
+        : q('SELECT * FROM submissions WHERE user_id=$1 ORDER BY created_at DESC LIMIT $2', [userId, limit]);
+    },
+    async getSubmission(id) {
+      return one('SELECT * FROM submissions WHERE id=$1', [id]);
+    },
+    async saveSubmission(s) {
+      return one(
+        `INSERT INTO submissions (id, user_id, form_id, data) VALUES ($1,$2,$3,$4)
+         ON CONFLICT (id) DO UPDATE SET data=EXCLUDED.data, updated_at=now() RETURNING *`,
+        [s.id, s.user_id, s.form_id, JSON.stringify(s.data || {})],
+      );
+    },
+    async patchSubmissionData(id, patch) {
+      return one(`UPDATE submissions SET data = data || $2::jsonb, updated_at = now() WHERE id = $1 RETURNING *`, [id, JSON.stringify(patch || {})]);
+    },
+    // Atomically move due scheduled follow-up calls to "dialing" and return them. SKIP LOCKED lets several
+    // instances poll at once without double-dialing anyone.
+    async claimDueSubmissions(nowIso, limit) {
+      return q(
+        `UPDATE submissions SET data = data || jsonb_build_object('callStatus', 'dialing', 'claimedAt', $1::text), updated_at = now()
+         WHERE id IN (
+           SELECT id FROM submissions
+           WHERE data->>'callStatus' = 'scheduled' AND data->>'callAt' <= $1
+           ORDER BY data->>'callAt' LIMIT $2 FOR UPDATE SKIP LOCKED)
+         RETURNING *`,
+        [nowIso, limit],
       );
     },
   };

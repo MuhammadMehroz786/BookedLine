@@ -138,7 +138,7 @@
     await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLETS], { type: 'application/javascript' })));
 
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const q = new URLSearchParams({ agent: agentId, mode: sim.mode || 'inbound', name: sim.name || '', notes: sim.notes || '', number: sim.number || '', hd: sim.hd === false ? '0' : '1' });
+    const q = new URLSearchParams({ agent: agentId, mode: sim.mode || 'inbound', name: sim.name || '', notes: sim.notes || '', number: sim.number || '', hd: sim.hd === false ? '0' : '1', form: sim.form || '' });
     const ws = new WebSocket(`${proto}//${location.host}/ws/test?${q}`);
 
     let ended = false;

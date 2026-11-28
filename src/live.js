@@ -69,7 +69,7 @@ function startBridge({ call, agent, user, transport }) {
   const a = agents.normalize(agent.data);
   const d = call.data;
   // Browser simulations run as the call type they simulate, so prompts and openers match production.
-  const ctx = { direction: d.simulate || d.direction, contact: d.contact, from: d.from, to: d.to };
+  const ctx = { direction: d.simulate || d.direction, contact: d.contact, from: d.from, to: d.to, followUp: d.followUp || null };
   const key = openaiKeyFor(user);
   const startedAt = Date.now();
   const log = (...m) => console.log(`[live ${call.id}]`, ...m);
@@ -81,6 +81,7 @@ function startBridge({ call, agent, user, transport }) {
   let voiceEnd = 0; // when the last audible agent speech finishes playing (GPT-Live also streams silence)
   const transcript = [];
   const captured = {};
+  const followUpAnswers = {}; // form follow-up calls: answers to the configured questions
   const seenTypes = new Set();
   let saveTimer = null;
   let maxTimer = null;
@@ -119,7 +120,7 @@ function startBridge({ call, agent, user, transport }) {
           audio: { format, output: { voice: a.voice } },
           delegation: {
             type: 'responses',
-            responses: { model: DELEGATE_MODEL(), instructions: agents.backendPrompt(a, ctx), tools: agents.tools(a) },
+            responses: { model: DELEGATE_MODEL(), instructions: agents.backendPrompt(a, ctx), tools: agents.tools(a, ctx) },
           },
         },
       });
@@ -322,7 +323,11 @@ function startBridge({ call, agent, user, transport }) {
     log('tool', item.name, JSON.stringify(args).slice(0, 200));
     transport.onTool?.(item.name, args);
     let output;
-    if (item.name === 'save_details') {
+    if (item.name === 'save_answers') {
+      for (const [k, v] of Object.entries(args)) if (typeof v === 'string' && v.trim()) followUpAnswers[k] = clip(v.trim(), 1000);
+      calls.patchCall(call.id, { followUpAnswers }).catch(() => {});
+      output = { ok: true, saved: Object.keys(followUpAnswers) };
+    } else if (item.name === 'save_details') {
       for (const [k, v] of Object.entries(args)) if (typeof v === 'string' && v.trim()) captured[k] = clip(v.trim(), 500);
       calls.patchCall(call.id, { captured }).catch(() => {});
       output = { ok: true, saved: Object.keys(captured) };

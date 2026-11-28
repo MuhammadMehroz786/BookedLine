@@ -155,8 +155,11 @@ function fill(template, vars) {
   return String(template || '').replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k) => (vars[k] != null && vars[k] !== '' ? String(vars[k]) : ''));
 }
 
-function opening(a, { direction, contact }) {
-  const vars = { agent: a.agentName, company: a.company, name: contact?.name || '' };
+const tidy = (t) => t.replace(/\s+([,.!?])/g, '$1').replace(/\s{2,}/g, ' ').trim();
+
+function opening(a, { direction, contact, followUp }) {
+  const vars = { agent: a.agentName, company: a.company, name: contact?.name || followUp?.name || '', form: followUp?.formName || '' };
+  if (followUp) return tidy(fill(followUp.opening, vars));
   if (direction === 'outbound') {
     const t = a.outboundGreeting || `Hi${contact?.name ? ' {{name}}' : ''}, this is {{agent}} calling from {{company}}. Do you have a quick minute?`;
     return fill(t, vars).replace(/\s+,/g, ',').replace(/\s{2,}/g, ' ').trim();
@@ -181,7 +184,27 @@ function callContext({ direction, contact, from, to }) {
   return lines.join('\n');
 }
 
+// Script section for form follow-up calls (replaces the agent's normal goal).
+function followUpSection(a, fu) {
+  const vars = { agent: a.agentName, company: a.company, name: fu.name || '', form: fu.formName || '' };
+  return [
+    '# This call: form follow-up',
+    `You are calling ${fu.name || 'someone'} because they just filled in the "${fu.formName}" form on the ${a.company} website. They agreed to be called.`,
+    '1. Your opening line has already been given. If they cannot talk now, ask for a better time, thank them and end the call.',
+    fu.pitch ? `2. Briefly explain who we are and what we do, in one or two sentences: ${fill(fu.pitch, vars)}` : `2. Briefly explain who ${a.company} is and what we do, in one or two sentences, using the business knowledge.`,
+    '3. Ask these questions one at a time, in order. Wait for each answer, acknowledge it briefly, then move on. Skip any they already answered on the form or earlier in the call:',
+    ...fu.questions.map((q, i) => `   ${i + 1}. ${q.question}`),
+    '4. Save their answers with the save_answers tool as soon as you have them (update it if they change an answer).',
+    `5. Then close: ${fill(fu.closing, vars)}`,
+    'Answer their questions along the way from the business knowledge, then return to the questions.',
+    fu.submitted?.length ? 'What they entered on the form:\n' + fu.submitted.map((l) => '- ' + l).join('\n') : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
 function voicePrompt(a, ctx) {
+  const fu = ctx.followUp;
   return [
     `You are ${a.agentName}, on a live phone call for ${a.company}. You are ${roleDesc(a)}.`,
     `Speak ${a.language}. If the caller clearly speaks another language, switch to it.`,
@@ -191,8 +214,7 @@ function voicePrompt(a, ctx) {
     '- Know the company: who founded and runs it, how long it has been around, where it is, who it works with. Use the Company facts in the knowledge below confidently and naturally.',
     '- If someone sincerely asks whether you are an AI or a real person, be honest and say you are the AI assistant for the team, then carry on helping.',
     '',
-    '# Goal',
-    a.goal,
+    fu ? followUpSection(a, fu) : '# Goal\n' + a.goal,
     '',
     '# Call',
     callContext(ctx),
@@ -202,7 +224,7 @@ function voicePrompt(a, ctx) {
     '- Sound natural and warm, not scripted. Use contractions. No lists, markdown, or emojis.',
     '- Read numbers, times and prices the way a person says them. Never read out URLs; say "our website" instead.',
     '- Confirm important details back (names, phone numbers, dates) before relying on them.',
-    `- Collect when relevant: ${a.captureFields}. When you have them, save them with the save_details tool.`,
+    fu ? '' : `- Collect when relevant: ${a.captureFields}. When you have them, save them with the save_details tool.`,
     '- Only state facts from the business knowledge below. Never invent prices, availability, people, policies or promises.',
     `- When something is not in your knowledge, answer the way a colleague at ${a.company} would, not like an outsider. Never say "I don't have that information" or "I don't know". Say something like "Let me have the right person on our team get back to you on that" or "That's one for our planners, I'll make sure they follow up", then take their name and number.`,
     a.transferNumber ? '- If the caller asks for a human, or the issue needs one, say you will connect them and use the transfer_call tool.' : '- There is no human to transfer to; offer to take a message instead.',
@@ -218,13 +240,14 @@ function voicePrompt(a, ctx) {
 }
 
 function backendPrompt(a, ctx) {
+  const fu = ctx.followUp;
   return [
     `You are the reasoning backend for ${a.agentName}, the phone agent of ${a.company}.`,
     'The voice model delegates questions and tool calls to you. Answer briefly, in plain spoken language, using only the business knowledge below (including the Company facts: founder, leadership, history, location, clients). Answer as a member of the team. If the answer is not in the knowledge, say the team will follow up with the caller; never suggest the agent is unfamiliar with the company.',
+    fu ? 'This is a form follow-up call. Call save_answers with the caller\'s answers to the script questions as soon as they give them (empty string for any not answered yet), and again if answers change.' : '',
     'Use save_details as soon as the caller gives contact details or the reason for the call. When the caller says goodbye or the conversation is clearly finished, call end_call. Use transfer_call only when the caller asks for a human or the voice agent requests it. Your text replies are read by the voice agent, not the caller: keep them to one short factual line.',
     '',
-    '# Goal',
-    a.goal,
+    fu ? followUpSection(a, fu) : '# Goal\n' + a.goal,
     '',
     '# Call',
     callContext(ctx),
@@ -237,8 +260,23 @@ function backendPrompt(a, ctx) {
     .join('\n');
 }
 
-function tools(a) {
-  const t = [
+function tools(a, ctx = {}) {
+  const t = [];
+  const fu = ctx.followUp;
+  if (fu?.questions?.length) {
+    t.push({
+      type: 'function',
+      name: 'save_answers',
+      description: 'Save the caller\'s answers to the follow-up questions. Use an empty string for any question not answered yet. Call again when you learn more.',
+      parameters: {
+        type: 'object',
+        properties: Object.fromEntries(fu.questions.map((q) => [q.id, { type: 'string', description: q.question }])),
+        required: fu.questions.map((q) => q.id),
+        additionalProperties: false,
+      },
+    });
+  }
+  t.push(
     {
       type: 'function',
       name: 'save_details',
@@ -255,8 +293,7 @@ function tools(a) {
         required: ['name', 'phone', 'email', 'reason', 'notes'],
         additionalProperties: false,
       },
-    },
-  ];
+    });
   if (a.allowEndCall) {
     t.push({
       type: 'function',

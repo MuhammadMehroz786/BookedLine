@@ -47,7 +47,12 @@ liveWss.on('connection', (ws, req) => {
       send({ type: 'session.output_audio.delta', delta: Buffer.alloc(800, 0xff).toString('base64') });
     } else if (m.type === 'session.input_audio.append') {
       s.audioIn++;
-      if (s.audioIn === 3) {
+      const followUp = (s.start.delegation?.responses?.tools || []).some((t) => t.name === 'save_answers');
+      if (s.audioIn === 3 && followUp) {
+        // Form follow-up call: the caller answers the script questions.
+        send({ type: 'session.input_transcript.delta', delta: 'We expect 120 guests and about 20k.' });
+        send({ type: 'response.event', event: { type: 'response.output_item.done', item: { type: 'function_call', status: 'completed', call_id: 'c1', name: 'save_answers', arguments: JSON.stringify({ q1: '120 guests', q2: 'About 20k' }) } } });
+      } else if (s.audioIn === 3) {
         send({ type: 'session.input_transcript.delta', delta: 'Hi, this is Sam, call me back on 555 0100.' });
         send({ type: 'response.event', event: { type: 'response.output_item.done', item: { type: 'function_call', status: 'completed', call_id: 'c1', name: 'save_details', arguments: JSON.stringify({ name: 'Sam', phone: '5550100', email: '', reason: 'callback', notes: '' }) } } });
       }
@@ -230,6 +235,99 @@ async function main() {
   assert.equal(r.json.agents[0].tested, true);
   console.log('ok  call logs');
 
+  // ---- lead forms: builder, public form, CRM, call queue, follow-up call
+  r = await req('POST', '/api/forms', { name: 'Event inquiry' });
+  assert.equal(r.status, 200, r.text);
+  let form = r.json.form;
+  assert.equal(form.call.agentId, agent.id);
+  assert.deepEqual(form.fields.map((f) => f.type), ['text', 'phone', 'email']);
+  r = await req('PUT', `/api/forms/${form.id}`, {
+    ...form,
+    title: 'Plan your event',
+    fields: [...form.fields, { label: 'Event type', type: 'select', options: ['Wedding', 'Corporate'], required: true }],
+    call: { ...form.call, delayMinutes: 0, questions: [{ question: 'How many guests?' }, { question: 'What is your budget?' }] },
+    ghl: { enabled: true, tags: 'test' },
+  });
+  assert.equal(r.status, 200, r.text);
+  form = r.json.form;
+  assert.equal(form.fields[3].id, 'event_type');
+  assert.deepEqual(form.call.questions.map((q) => q.id), ['q1', 'q2']);
+  assert.ok(form.problems.some((p) => /no Twilio number/.test(p)));
+  console.log('ok  form builder (fields, questions, problems)');
+
+  r = await req('GET', `/api/public/forms/${form.id}`);
+  assert.equal(r.json.title, 'Plan your event');
+  assert.match(r.json.consent, /Acme Dental/);
+  assert.ok(!('call' in r.json) && !('ghl' in r.json), 'public view hides settings');
+  const submit = (body) => req('POST', `/api/public/forms/${form.id}/submit`, body);
+  r = await submit({ answers: { name: 'Lee', phone: '4155550100', event_type: 'Wedding' } });
+  assert.equal(r.status, 400, 'consent required');
+  r = await submit({ answers: { name: 'Lee', phone: 'abc', event_type: 'Wedding' }, consent: true });
+  assert.equal(r.status, 400, 'bad phone rejected');
+  r = await submit({ answers: { name: 'Lee', phone: '4155550100', event_type: 'Party' }, consent: true });
+  assert.equal(r.status, 400, 'select option enforced');
+  r = await submit({ answers: { name: 'Spam', phone: '4155550100', event_type: 'Wedding' }, consent: true, website: 'http://spam' });
+  assert.equal(r.status, 200, 'honeypot answers ok');
+  r = await submit({ answers: { name: 'Lee Park', phone: '(415) 555-0100', email: 'lee@example.com', event_type: 'Wedding' }, consent: true });
+  assert.equal(r.status, 200, r.text);
+  r = await req('GET', '/api/leads');
+  assert.equal(r.json.leads.length, 1, 'honeypot stored nothing');
+  const lead = r.json.leads[0];
+  assert.equal(lead.contact.phone, '+14155550100');
+  console.log('ok  public form: consent, validation, honeypot, phone normalised to E.164');
+
+  // Delay 0: the dialer claims it immediately; the agent has no Twilio number, so it fails with a clear reason.
+  const afterDial = await until(async () => {
+    const x = (await req('GET', `/api/leads/${lead.id}`)).json.lead;
+    return x.callStatus === 'failed' && x.ghl.status === 'not_connected' ? x : null;
+  }, 15000);
+  assert.match(afterDial.callError, /no Twilio number/);
+  assert.equal(afterDial.answers.find((a) => a.label === 'Event type').value, 'Wedding');
+  assert.ok(afterDial.consent.at);
+  console.log('ok  CRM lead: queue claimed it, failure reason recorded, GHL status tracked');
+
+  // Browser test of the follow-up script
+  {
+    const before = sessions.length;
+    const ws = new WebSocket(`ws://127.0.0.1:${APP_PORT}/ws/test?agent=${agent.id}&form=${form.id}`, { headers: { cookie, origin: `http://127.0.0.1:${APP_PORT}` } });
+    await new Promise((res) => ws.on('open', res));
+    await until(() => sessions.length > before && sessions[sessions.length - 1].opening);
+    const s3 = sessions[sessions.length - 1];
+    assert.match(s3.opening, /Lee Park.*Event inquiry/);
+    assert.match(s3.start.instructions, /form follow-up/);
+    assert.match(s3.start.instructions, /How many guests\?/);
+    assert.ok(s3.start.delegation.responses.tools.some((t) => t.name === 'save_answers'));
+    ws.close();
+    await sleep(300);
+    console.log('ok  follow-up script test call (opening, questions, save_answers tool)');
+  }
+
+  // A follow-up phone call reports its answers back to the CRM lead.
+  {
+    const storeMod = require('../src/store');
+    const callsMod = require('../src/calls');
+    const formsMod = require('../src/forms');
+    const secretsMod = require('../src/secrets');
+    const leadRow = await storeMod.getSubmission(lead.id);
+    const fcall = await callsMod.createCall({ user: await storeMod.getUser(leadRow.user_id), agent: await storeMod.getAgent(agent.id), direction: 'outbound', from: '+15550002222', to: leadRow.data.contact.phone, contact: { name: 'Lee Park' } });
+    await callsMod.patchCall(fcall.id, { followUp: formsMod.followUpScript(formsMod.normalize((await storeMod.getForm(form.id)).data), { submissionId: lead.id, contact: leadRow.data.contact, data: leadRow.data }) });
+    await storeMod.patchSubmissionData(lead.id, { callStatus: 'calling', callId: fcall.id });
+    const ws = new WebSocket(`ws://127.0.0.1:${APP_PORT}/twilio/media`);
+    await new Promise((res) => ws.on('open', res));
+    ws.send(JSON.stringify({ event: 'start', start: { streamSid: 'MZf', callSid: 'CAfollow', customParameters: { callId: fcall.id, token: secretsMod.makeToken('stream', fcall.id, 60000) } } }));
+    const iv = setInterval(() => ws.readyState === 1 && ws.send(JSON.stringify({ event: 'media', media: { track: 'inbound', payload: Buffer.alloc(160, 0xff).toString('base64') } })), 20);
+    const done = await until(async () => {
+      const x = (await req('GET', `/api/leads/${lead.id}`)).json.lead;
+      return x.callStatus === 'completed' ? x : null;
+    }, 20000);
+    clearInterval(iv);
+    ws.close();
+    assert.deepEqual(done.callAnswers.map((a) => a.answer), ['120 guests', 'About 20k']);
+    assert.equal(done.callAnswers[0].question, 'How many guests?');
+    assert.ok(done.callSummary);
+    console.log('ok  follow-up call: answers + summary written back to the CRM lead');
+  }
+
   // isolation: a second user cannot see the first user's agent
   cookie = '';
   await req('POST', '/api/auth/signup', { email: `other-${RUN}@example.com`, password: 'password123' });
@@ -237,7 +335,15 @@ async function main() {
   assert.equal(r.status, 404);
   r = await req('GET', `/api/calls/${callId}`);
   assert.equal(r.status, 404);
-  console.log('ok  tenant isolation');
+  r = await req('GET', `/api/forms/${form.id}`);
+  assert.equal(r.status, 404);
+  r = await req('GET', `/api/leads/${lead.id}`);
+  assert.equal(r.status, 404);
+  r = await req('POST', `/api/leads/${lead.id}/call`, {});
+  assert.equal(r.status, 404);
+  r = await req('GET', '/api/leads');
+  assert.equal(r.json.leads.length, 0);
+  console.log('ok  tenant isolation (agents, calls, forms, leads)');
 
   console.log('\nsmoke: all passed');
   server.close();
