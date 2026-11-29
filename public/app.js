@@ -30,6 +30,14 @@
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const main = $('#main');
 
+  const loadingMarkup = `
+    <div class="loading-page" aria-label="Loading workspace">
+      <div class="skeleton skeleton-title"></div>
+      <div class="skeleton skeleton-copy"></div>
+      <div class="skeleton-card"><div class="skeleton skeleton-row"></div><div class="skeleton skeleton-row"></div><div class="skeleton skeleton-row"></div></div>
+    </div>`;
+  const showLoading = () => (main.innerHTML = loadingMarkup);
+
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const initials = (s) => (String(s || '?').trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2) || '?').toUpperCase();
   const dur = (sec) => (sec == null ? '—' : `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`);
@@ -77,6 +85,7 @@
     $('.toast')?.remove();
     const t = document.createElement('div');
     t.className = 'toast' + (bad ? ' bad' : '');
+    t.setAttribute('role', bad ? 'alert' : 'status');
     t.textContent = msg;
     document.body.appendChild(t);
     clearTimeout(toastTimer);
@@ -148,11 +157,17 @@
     clearInterval(S.pollTimer);
     const [view, id] = (location.hash.slice(1) || 'agents').split('/');
     $$('.nav-item').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
-    if (view === 'calls') return renderCalls(id);
-    if (view === 'settings') return renderSettings();
+    closeNav();
+    showLoading();
+    let pending;
+    if (view === 'calls') pending = renderCalls(id);
+    else if (view === 'settings') pending = renderSettings();
     // Views registered by other scripts (leads.js: forms, crm).
-    if (VAF.views[view]) return VAF.views[view](id);
-    return renderAgents(id);
+    else if (VAF.views[view]) pending = VAF.views[view](id);
+    else pending = renderAgents(id);
+    return Promise.resolve(pending).catch((err) => {
+      main.innerHTML = `<div class="page"><div class="notice bad">${esc(err.message)}</div></div>`;
+    });
   }
 
   async function go(hash) {
@@ -170,6 +185,19 @@
       e.returnValue = '';
     }
   });
+  function closeNav() {
+    document.body.classList.remove('nav-open');
+    $('#openNav')?.setAttribute('aria-expanded', 'false');
+  }
+  function openNav() {
+    document.body.classList.add('nav-open');
+    $('#openNav')?.setAttribute('aria-expanded', 'true');
+    setTimeout(() => $('.nav-item.on')?.focus(), 0);
+  }
+  $('#openNav')?.addEventListener('click', openNav);
+  $('#closeNav')?.addEventListener('click', closeNav);
+  $('#navBackdrop')?.addEventListener('click', closeNav);
+  document.addEventListener('keydown', (e) => e.key === 'Escape' && document.body.classList.contains('nav-open') && closeNav());
   $$('.nav-item').forEach((b) => b.addEventListener('click', () => go(b.dataset.view)));
   $('#logout').addEventListener('click', async () => {
     await fetch('/api/auth/logout', { method: 'POST' });
@@ -189,7 +217,7 @@
       [st.twilio.connected && hasNumber, 'Go live on a number', st.twilio.connected ? 'Attach a Twilio number' : 'Connect Twilio when ready', st.twilio.connected ? null : '#settings'],
     ];
     if (steps.every((s) => s[0])) return '';
-    return `<div class="card" style="margin:20px 24px 0"><div class="setup">${steps
+    return `<div class="card setup-card"><div class="setup">${steps
       .map(([done, t, d, href], i) => `<div class="s ${done ? 'done' : ''}"><div class="row nowrap"><span class="num">${done ? '✓' : i + 1}</span><b style="font-weight:500">${href && !done ? `<a href="${href}">${t}</a>` : t}</b></div><div class="muted tiny" style="margin:4px 0 0 28px">${d}</div></div>`)
       .join('')}</div></div>`;
   }
@@ -203,7 +231,7 @@
     main.innerHTML = `
       <div class="page-head">
         <div><h1>Agents</h1><p>Voice agents that answer and place calls on your Twilio numbers.</p></div>
-        <button class="btn primary" id="newAgent">${icon('plus')} Create agent</button>
+        <button class="btn ${agents.length ? 'primary' : ''}" id="newAgent">${icon('plus')} Create agent</button>
       </div>
       ${setupStrip()}
       <div class="workspace" ${setupStrip() ? 'style="min-height:auto"' : ''}>
@@ -912,9 +940,29 @@
   async function renderSettings() {
     await loadSettings();
     const st = S.settings;
+    const themeSetting = window.VAFTheme?.get() || 'system';
     main.innerHTML = `
-      <div class="page-head"><div><h1>Credentials</h1><p>Your own provider accounts. Secrets are encrypted at rest and never sent back to the browser.</p></div></div>
+      <div class="page-head"><div><h1>Settings</h1><p>Manage appearance and the provider accounts that power your workspace.</p></div></div>
       <div class="page" style="max-width:820px">
+        <div class="card">
+          <div class="card-head"><div><h2>Appearance</h2><p>Use your device preference or choose a theme for this browser.</p></div><span class="pill accent">Local preference</span></div>
+          <div class="card-body">
+            <div class="choice theme-picker" role="radiogroup" aria-label="Color theme">
+              <button type="button" data-theme-choice="system" class="${themeSetting === 'system' ? 'on' : ''}" role="radio" aria-checked="${themeSetting === 'system'}">
+                <span class="theme-icon"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg></span>
+                <strong>System</strong><span class="d">Follows your device</span>
+              </button>
+              <button type="button" data-theme-choice="light" class="${themeSetting === 'light' ? 'on' : ''}" role="radio" aria-checked="${themeSetting === 'light'}">
+                <span class="theme-icon"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41"/></svg></span>
+                <strong>Light</strong><span class="d">Bright and crisp</span>
+              </button>
+              <button type="button" data-theme-choice="dark" class="${themeSetting === 'dark' ? 'on' : ''}" role="radio" aria-checked="${themeSetting === 'dark'}">
+                <span class="theme-icon"><svg class="i" viewBox="0 0 24 24"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.5 8.5 0 1 0 20.5 14.2Z"/></svg></span>
+                <strong>Dark</strong><span class="d">Low-light comfort</span>
+              </button>
+            </div>
+          </div>
+        </div>
         <div class="card">
           <div class="card-head"><div><h2>Twilio</h2><p>Your numbers, your billing. We use it to answer and place calls.</p></div>
             ${st.twilio.connected ? `<span class="pill ok"><span class="d"></span>Connected${st.twilio.friendlyName ? ' · ' + esc(st.twilio.friendlyName) : ''}</span>` : '<span class="pill warn"><span class="d"></span>Not connected</span>'}</div>
@@ -926,7 +974,7 @@
             <div class="hint">Find both on the <a href="https://console.twilio.com/" target="_blank" rel="noopener">Twilio console</a> home page. The Auth Token also verifies that webhooks really come from Twilio.</div>
             <div class="row" style="margin-top:16px;justify-content:flex-end">
               ${st.twilio.connected ? '<button type="button" class="btn ghost danger" id="twOff">Disconnect</button>' : ''}
-              <button class="btn primary" id="twSave">${st.twilio.connected ? 'Update' : 'Verify and connect'}</button>
+              <button class="btn" id="twSave">${st.twilio.connected ? 'Update' : 'Verify and connect'}</button>
             </div>
           </form>
         </div>
@@ -938,7 +986,7 @@
             <div class="hint">${st.openai.platformKey ? 'Calls use the platform key unless you add your own. Your key is billed to your OpenAI account.' : 'Used for your calls, website imports and call summaries, billed to your OpenAI account. Create one at platform.openai.com/api-keys.'}</div>
             <div class="row" style="margin-top:16px;justify-content:flex-end">
               ${st.openai.ownKey ? '<button type="button" class="btn ghost danger" id="oaOff">Remove key</button>' : ''}
-              <button class="btn primary">Verify and save</button>
+              <button class="btn">Verify and save</button>
             </div>
           </form>
         </div>
@@ -953,7 +1001,7 @@
             <div class="hint">In GoHighLevel: Settings → Private Integrations → Create, with the <span class="mono">contacts.readonly</span> and <span class="mono">contacts.write</span> scopes. The Location ID is under Settings → Business Profile.</div>
             <div class="row" style="margin-top:16px;justify-content:flex-end">
               ${st.ghl.connected ? '<button type="button" class="btn ghost danger" id="ghlOff">Disconnect</button>' : ''}
-              <button class="btn primary" id="ghlSave">${st.ghl.connected ? 'Update' : 'Verify and connect'}</button>
+              <button class="btn" id="ghlSave">${st.ghl.connected ? 'Update' : 'Verify and connect'}</button>
             </div>
           </form>
         </div>
@@ -969,6 +1017,17 @@
           </div>
         </div>
       </div>`;
+    $$('[data-theme-choice]').forEach((button) => {
+      button.onclick = () => {
+        const selected = window.VAFTheme.set(button.dataset.themeChoice);
+        $$('[data-theme-choice]').forEach((item) => {
+          const on = item.dataset.themeChoice === selected;
+          item.classList.toggle('on', on);
+          item.setAttribute('aria-checked', String(on));
+        });
+        toast(`${selected[0].toUpperCase() + selected.slice(1)} theme selected`);
+      };
+    });
     $('#twForm').onsubmit = async (e) => {
       e.preventDefault();
       const btn = $('#twSave');

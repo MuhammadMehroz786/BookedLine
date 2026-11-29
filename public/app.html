@@ -6,13 +6,26 @@
   <title>Voice Agent Factory</title>
   <link rel="icon" href="/logo.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+  <script src="/theme.js"></script>
   <link rel="stylesheet" href="/app.css">
 </head>
 <body>
+  <header class="mobile-bar">
+    <a class="brand" href="/app"><img src="/logo.svg" alt=""> Voice Agent Factory</a>
+    <button class="mobile-menu-btn" id="openNav" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">
+      <svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+  </header>
+  <div class="nav-backdrop" id="navBackdrop"></div>
   <div class="shell">
-    <aside class="sidebar">
-      <a class="brand" href="/app"><img src="/logo.svg" alt=""> Voice Agent Factory</a>
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-top">
+        <a class="brand" href="/app"><img src="/logo.svg" alt=""> Voice Agent Factory</a>
+        <button class="sidebar-close" id="closeNav" aria-label="Close navigation">
+          <svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
       <div class="nav-label">Build</div>
       <button class="nav-item" data-view="agents">
         <svg class="i" viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M19 11a7 7 0 0 1-14 0"/><path d="M12 18v3"/></svg>
@@ -34,7 +47,7 @@
       <div class="nav-label">Workspace</div>
       <button class="nav-item" data-view="settings">
         <svg class="i" viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8Zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
-        Credentials
+        Settings
       </button>
       <div class="foot">
         <div class="user-chip">
@@ -46,7 +59,13 @@
         </div>
       </div>
     </aside>
-    <div class="content" id="main"></div>
+    <main class="content" id="main" aria-live="polite">
+      <div class="loading-page" aria-label="Loading workspace">
+        <div class="skeleton skeleton-title"></div>
+        <div class="skeleton skeleton-copy"></div>
+        <div class="skeleton-card"><div class="skeleton skeleton-row"></div><div class="skeleton skeleton-row"></div><div class="skeleton skeleton-row"></div></div>
+      </div>
+    </main>
   </div>
   <script src="/tester.js"></script>
   <script src="/app.js"></script>

@@ -33,7 +33,7 @@
     main.innerHTML = `
       <div class="page-head">
         <div><h1>Forms</h1><p>Share a form, capture leads into your CRM and GoHighLevel, and call each lead automatically.</p></div>
-        <button class="btn primary" id="newForm">${icon('plus')} Create form</button>
+        <button class="btn ${forms.length ? 'primary' : ''}" id="newForm">${icon('plus')} Create form</button>
       </div>
       <div class="workspace">
         <div class="list-col"><div id="formList">${formList()}</div></div>
