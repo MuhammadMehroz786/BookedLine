@@ -127,6 +127,55 @@
     } else start();
   })();
 
+  // ---------- "How it works" beams (home + product) ----------
+  // Port of Magic UI AnimatedBeam: a faint base path plus a gradient that sweeps along it.
+  // Paths are recomputed only when the layout changes; the sweep is a native SVG animation (no per-frame JS).
+  if ($('flow')) (function () {
+    var flow = $('flow'), svg = $('flBeams'), NS = 'http://www.w3.org/2000/svg';
+    var LINKS = [
+      ['flCall', 'flHub', 0], ['flMissed', 'flHub', 0.6], ['flForm', 'flHub', 1.2],
+      ['flHub', 'flCell', 0.3], ['flHub', 'flJobber', 0.9], ['flHub', 'flSms', 1.5], ['flHub', 'flDash', 2.1]
+    ];
+    var built = false, paths = [];
+    function center(id) {
+      var c = flow.getBoundingClientRect(), r = document.querySelector('#' + id + ' .fl-dot').getBoundingClientRect();
+      return { x: r.left - c.left + r.width / 2, y: r.top - c.top + r.height / 2 };
+    }
+    function el(tag, attrs) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); return e; }
+    function build() {
+      var defs = svg.querySelector('defs');
+      LINKS.forEach(function (L, i) {
+        var id = 'flg' + i;
+        var g = el('linearGradient', { id: id, gradientUnits: 'userSpaceOnUse', x1: '0%', x2: '0%', y1: '0%', y2: '0%' });
+        [['0', '#dc790a', '0'], ['0', '#dc790a', '1'], ['32.5%', '#f0a04b', '1'], ['100%', '#f0a04b', '0']].forEach(function (s) {
+          g.appendChild(el('stop', { offset: s[0], 'stop-color': s[1], 'stop-opacity': s[2] }));
+        });
+        if (!reduce) [['x1', '10%;110%'], ['x2', '0%;100%']].forEach(function (a) {
+          g.appendChild(el('animate', { attributeName: a[0], values: a[1], dur: '5s', begin: L[2] + 's', repeatCount: 'indefinite',
+            calcMode: 'spline', keyTimes: '0;1', keySplines: '0.16 1 0.3 1' }));
+        });
+        defs.appendChild(g);
+        var base = el('path', { stroke: '#151b2a', 'stroke-width': 2, 'stroke-opacity': 0.12, 'stroke-linecap': 'round', fill: 'none' });
+        var glow = el('path', { stroke: 'url(#' + id + ')', 'stroke-width': 2, 'stroke-linecap': 'round', fill: 'none' });
+        svg.appendChild(base); svg.appendChild(glow); paths.push([base, glow]);
+      });
+      built = true;
+    }
+    function layout() {
+      if (!built) build();
+      var w = flow.clientWidth, h = flow.clientHeight;
+      svg.setAttribute('width', w); svg.setAttribute('height', h); svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+      LINKS.forEach(function (L, i) {
+        var a = center(L[0]), b = center(L[1]);
+        var d = 'M ' + a.x + ',' + a.y + ' Q ' + (a.x + b.x) / 2 + ',' + a.y + ' ' + b.x + ',' + b.y;
+        paths[i][0].setAttribute('d', d); paths[i][1].setAttribute('d', d);
+      });
+    }
+    if ('ResizeObserver' in window) new ResizeObserver(layout).observe(flow); else window.addEventListener('resize', layout);
+    window.addEventListener('load', layout);
+    layout();
+  })();
+
   // ---------- Calculator (shops page) ----------
   if ($('cMissed')) (function () {
   var fmt = function (n) { return '$' + Math.round(n).toLocaleString('en-US'); };
