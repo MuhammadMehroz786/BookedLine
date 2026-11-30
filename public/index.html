@@ -3,94 +3,84 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Voice Agent Factory</title>
+  <title>BookedLine — the phone receptionist for plumbing and HVAC</title>
+  <meta name="description" content="BookedLine answers the shop phone, transfers no-heat and burst-pipe emergencies to the owner, speaks English and Spanish, and books routine jobs into Jobber.">
   <link rel="icon" href="/logo.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
-  <script src="/theme.js"></script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,640&family=Source+Sans+3:wght@400;600;700&display=swap">
   <link rel="stylesheet" href="/app.css">
 </head>
-<body>
-  <div class="auth">
-    <section class="auth-left">
-      <a class="brand" href="/"><img src="/logo.svg" alt=""> Voice Agent Factory</a>
-      <div class="hero">
-        <span class="pill accent"><span class="d"></span>Runs on GPT-Live 1.1</span>
-        <h1 style="margin-top:18px">Phone agents that<br>sound like <em>your</em> team.</h1>
-        <p class="lead">Describe the business or paste a website, connect your Twilio number, and get a voice agent that answers calls, books, qualifies and follows up.</p>
-        <div class="features">
-          <div><b>Inbound and outbound</b><span>Answer your number or dial a list.</span></div>
-          <div><b>Test in the browser</b><span>Talk to it before it takes a real call.</span></div>
-          <div><b>Transcripts and summaries</b><span>Outcome, details and next step per call.</span></div>
-          <div><b>Transfers and webhooks</b><span>Hand off to a human, push results anywhere.</span></div>
+<body class="landing">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar">
+    <a class="brand" href="/" style="padding-bottom:0"><img src="/logo.svg" alt=""> BookedLine</a>
+    <nav aria-label="Site">
+      <a class="btn ghost" href="#how">How it works</a>
+      <a class="btn ghost" href="/login">Log in</a>
+      <a class="btn primary" href="/login?mode=signup">Start free</a>
+    </nav>
+  </header>
+  <main id="main">
+    <section class="hero">
+      <div>
+        <p class="kicker">For plumbing and HVAC shops</p>
+        <h1>The phone receptionist that <em>picks up</em>.</h1>
+        <p class="lede">BookedLine answers the shop line, sends no-heat and burst-pipe calls straight to the owner’s cell, speaks Spanish when the caller does, and books the ordinary jobs into Jobber.</p>
+        <div class="hero-actions">
+          <a class="btn primary lg" href="/login?mode=signup&amp;type=shop">I own a shop</a>
+          <a class="btn lg" href="/login?mode=signup&amp;type=agency">I run an agency</a>
         </div>
       </div>
-      <p class="muted tiny">Your Twilio and OpenAI credentials are encrypted at rest.</p>
+      <aside class="hero-card" aria-label="What the owner gets">
+        <p class="kicker">Plain setup</p>
+        <h2 style="font-family:Fraunces,Georgia,serif;font-size:1.7rem;font-weight:560;margin-top:8px">About ten minutes.</h2>
+        <ol>
+          <li>Shop name, hours and the work you do.</li>
+          <li>The cell phone that should ring for emergencies.</li>
+          <li>English, Spanish, or both.</li>
+          <li>Connect Jobber and the phone number.</li>
+        </ol>
+      </aside>
     </section>
-    <section class="auth-right">
-      <div class="auth-box stack">
-        <div>
-          <h2 id="title">Welcome back</h2>
-          <p class="muted small" id="subtitle">Log in to your workspace.</p>
-        </div>
-        <div class="tabs" id="tabs">
-          <button class="on" data-mode="login">Log in</button>
-          <button data-mode="signup" id="signupTab">Sign up</button>
-        </div>
-        <form id="form" class="stack">
-          <div class="field hidden" id="nameField">
-            <label for="name">Name</label>
-            <input id="name" type="text" autocomplete="name" placeholder="Jane Doe">
-          </div>
-          <div class="field">
-            <label for="email">Email</label>
-            <input id="email" type="email" autocomplete="email" required placeholder="you@company.com">
-          </div>
-          <div class="field">
-            <label for="password">Password</label>
-            <input id="password" type="password" autocomplete="current-password" required minlength="8" placeholder="At least 8 characters">
-          </div>
-          <div id="err" class="notice bad hidden"></div>
-          <button class="btn primary lg block" id="submit">Log in</button>
-        </form>
+    <section class="band" id="how">
+      <h2>Three calls it already knows how to take</h2>
+      <div class="scene-grid">
+        <article class="scene">
+          <div class="n">01</div>
+          <h3>No heat, or a burst pipe</h3>
+          <p>Those calls are transferred to the owner’s cell at any hour. Nights, weekends and holidays included. The transfer is enforced by the server, not left to chance.</p>
+        </article>
+        <article class="scene">
+          <div class="n">02</div>
+          <h3>A caller who speaks Spanish</h3>
+          <p>The receptionist switches to Spanish as soon as it hears it, and stays there. No “press 2 for Spanish.”</p>
+        </article>
+        <article class="scene">
+          <div class="n">03</div>
+          <h3>A routine job</h3>
+          <p>The visit is written into Jobber for the window the caller asked for. The owner gets a text and replies YES to confirm the time.</p>
+        </article>
       </div>
     </section>
-  </div>
-  <script>
-    let mode = 'login';
-    const $ = (id) => document.getElementById(id);
-    fetch('/api/me').then((r) => { if (r.ok) location.href = '/app'; });
-    fetch('/api/auth/config').then((r) => r.json()).then((c) => { if (!c.allowSignup) $('signupTab').classList.add('hidden'); });
-    $('tabs').addEventListener('click', (e) => {
-      const b = e.target.closest('button'); if (!b) return;
-      mode = b.dataset.mode;
-      for (const x of $('tabs').children) x.classList.toggle('on', x === b);
-      const up = mode === 'signup';
-      $('nameField').classList.toggle('hidden', !up);
-      $('submit').textContent = up ? 'Create account' : 'Log in';
-      $('title').textContent = up ? 'Create your workspace' : 'Welcome back';
-      $('subtitle').textContent = up ? 'Free to build. You bring Twilio.' : 'Log in to your workspace.';
-      $('password').autocomplete = up ? 'new-password' : 'current-password';
-    });
-    $('form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      $('err').classList.add('hidden');
-      $('submit').disabled = true;
-      try {
-        const r = await fetch('/api/auth/' + mode, {
-          method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ email: $('email').value, password: $('password').value, name: $('name').value }),
-        });
-        const j = await r.json();
-        if (!r.ok) throw new Error(j.error || 'Failed');
-        location.href = '/app';
-      } catch (err) {
-        $('err').textContent = err.message;
-        $('err').classList.remove('hidden');
-      } finally {
-        $('submit').disabled = false;
-      }
-    });
-  </script>
+    <section class="band">
+      <h2>Built to be resold</h2>
+      <div class="split">
+        <article>
+          <h3>Agencies</h3>
+          <p>Put many client shops under one login. Use your logo, colors and domain. Your clients see your brand on the dashboard, the login page, forms and texts. BookedLine stays in the background.</p>
+          <p style="margin-top:16px"><a class="btn" href="/login?mode=signup&amp;type=agency" style="background:#f6f3ec;color:#14221f">Open an agency account</a></p>
+        </article>
+        <article class="alt">
+          <h3>Shop owners</h3>
+          <p>You do not need to learn a call center. Tell us the business, the hours, and which cell phone is the emergency line. We fill in sensible defaults. You can change any of it later.</p>
+          <p style="margin-top:16px"><a class="btn primary" href="/login?mode=signup&amp;type=shop">Set up my shop</a></p>
+        </article>
+      </div>
+    </section>
+  </main>
+  <footer class="site-foot">
+    <span>BookedLine</span>
+    <span>AI phone receptionist for plumbing and HVAC.</span>
+  </footer>
 </body>
 </html>

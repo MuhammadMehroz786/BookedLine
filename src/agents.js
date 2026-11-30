@@ -31,6 +31,13 @@ const DEFAULTS = {
   webhookUrl: '',
   phoneNumber: '',
   phoneNumberSid: '',
+  trade: '',
+  emergencyCell: '',
+  languages: 'en',
+  businessHours: '',
+  services: '',
+  bookJobs: false,
+  emergencyTransfer: false,
 };
 
 // Role presets. `desc` goes into the prompt ("You are <desc>"); `goal` and `capture` pre-fill new agents.
@@ -70,9 +77,15 @@ const ROLES = {
 
   // Home services
   plumber: {
-    group: 'Home services', label: 'Plumbing dispatcher',
-    desc: 'a plumbing company dispatcher who triages problems, flags emergencies and books plumber visits',
-    goal: 'Find out the plumbing problem and how urgent it is. For burst pipes, flooding, sewage backups or gas smells, treat it as an emergency: give basic safety steps (shut off the main water valve; for gas, leave the property and call the gas company) and flag it for immediate dispatch. Otherwise collect the address and a preferred time window and book a visit.',
+    group: 'Home services', label: 'Plumbing receptionist',
+    desc: 'a plumbing company receptionist who triages problems, flags emergencies and books plumber visits',
+    goal: 'Find out the plumbing problem and how urgent it is. For burst pipes, flooding, sewage backups, gas smells or no heat, treat it as an emergency at any hour: give one basic safety step (shut off the main water valve; for gas, leave and call the gas company) and transfer to the owner immediately. Otherwise collect the address and a preferred time window and book the visit.',
+    capture: 'name, phone number, service address, problem description, emergency yes or no, preferred time window',
+  },
+  hvac: {
+    group: 'Home services', label: 'HVAC receptionist',
+    desc: 'an HVAC company receptionist who triages heating and cooling problems, flags emergencies and books technician visits',
+    goal: 'Find out whether this is heat, cooling or indoor air, and how urgent it is. No heat, a furnace that is out, a gas smell or a carbon monoxide alarm is an emergency at any hour, including nights and weekends: give one safety step if needed and transfer to the owner immediately. For routine repairs and tune-ups, collect the address and a preferred time window and book the visit.',
     capture: 'name, phone number, service address, problem description, emergency yes or no, preferred time window',
   },
 };
@@ -138,6 +151,12 @@ function normalize(input = {}) {
   a.maxMinutes = Math.min(60, Math.max(1, Math.round(a.maxMinutes) || 10));
   a.transferNumber = a.transferNumber.replace(/[\s()-]/g, '');
   if (a.transferNumber && !E164.test(a.transferNumber)) a.transferNumber = '';
+  a.emergencyCell = String(a.emergencyCell || '').replace(/[\s()-]/g, '');
+  if (a.emergencyCell && !E164.test(a.emergencyCell)) a.emergencyCell = '';
+  if (!['en', 'es', 'both'].includes(a.languages)) a.languages = 'en';
+  if (a.trade !== 'plumbing' && a.trade !== 'hvac') a.trade = '';
+  a.businessHours = clip(a.businessHours, 500);
+  a.services = clip(a.services, 500);
   if (a.webhookUrl && !/^https:\/\//i.test(a.webhookUrl)) a.webhookUrl = '';
   return a;
 }
@@ -203,11 +222,26 @@ function followUpSection(a, fu) {
     .join('\n');
 }
 
+function languageLine(a) {
+  if (a.languages === 'es') return 'Speak Spanish (neutral Latin American Spanish) for the whole call. If the caller clearly switches to English, you may switch to English.';
+  if (a.languages === 'both') return 'You speak English and Spanish natively. Start in English unless the caller starts in Spanish. The moment the caller speaks Spanish, switch to Spanish and stay there. Do not ask permission to switch.';
+  return `Speak ${a.language}. If the caller clearly speaks another language, switch to it.`;
+}
+
+function emergencyBlock(a) {
+  if (!a.emergencyTransfer && a.role !== 'plumber' && a.role !== 'hvac') return '';
+  return [
+    '# Emergencies (any hour)',
+    'Emergencies are handled by the system at any hour, including nights, weekends and holidays. No heat, a furnace that is out, a burst pipe, active flooding, a sewage backup, a gas smell and carbon monoxide are emergencies.',
+    'If the caller describes one of these, tell them you are connecting the owner now. Do not schedule a later visit and do not ask them to wait until morning. The server transfers the call; you do not decide that it can wait.',
+  ].join('\n');
+}
+
 function voicePrompt(a, ctx) {
   const fu = ctx.followUp;
   return [
     `You are ${a.agentName}, on a live phone call for ${a.company}. You are ${roleDesc(a)}.`,
-    `Speak ${a.language}. If the caller clearly speaks another language, switch to it.`,
+    languageLine(a),
     '',
     '# Who you are',
     `- You are part of the ${a.company} team. Speak as an insider: "we", "our team", "our founder", never "they" or "that company".`,
@@ -231,6 +265,8 @@ function voicePrompt(a, ctx) {
     a.allowEndCall ? '- When the conversation is clearly finished, say one short goodbye and stop talking; then hand off to your backend to run end_call. The call also ends automatically a few seconds after your goodbye.' : '',
     '- If you reach voicemail or an automated system on an outbound call, leave one short message and end the call.',
     '',
+    emergencyBlock(a),
+    a.businessHours ? `# Business hours\n${a.businessHours}\nRoutine visits follow these hours. Emergencies are transferred even outside them.` : '',
     a.rules ? '# Rules from the business (always follow)\n' + a.rules + '\n' : '',
     '# Business knowledge',
     a.knowledge || `(No extra knowledge provided. You represent ${a.company}.)`,
@@ -252,6 +288,7 @@ function backendPrompt(a, ctx) {
     '# Call',
     callContext(ctx),
     '',
+    emergencyBlock(a),
     a.rules ? '# Rules\n' + a.rules + '\n' : '',
     '# Business knowledge',
     a.knowledge || '(none provided)',
@@ -294,6 +331,25 @@ function tools(a, ctx = {}) {
         additionalProperties: false,
       },
     });
+  if (a.bookJobs) {
+    t.push({
+      type: 'function',
+      name: 'book_job',
+      description: 'Book a routine (not emergency) visit once you have the caller name, callback number, service address, the problem and a time window. Do not use this for no-heat, burst-pipe, flooding, gas or carbon monoxide emergencies.',
+      parameters: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: 'Caller name' },
+          phone: { type: 'string', description: 'Callback number' },
+          address: { type: 'string', description: 'Service address' },
+          problem: { type: 'string', description: 'What they need done' },
+          window: { type: 'string', description: 'Requested arrival window, for example Tuesday 9am to 11am' },
+        },
+        required: ['name', 'phone', 'address', 'problem', 'window'],
+        additionalProperties: false,
+      },
+    });
+  }
   if (a.allowEndCall) {
     t.push({
       type: 'function',
@@ -387,4 +443,4 @@ async function draftFromWebsite({ website, role, customRole, goalHint, apiKey, l
   return { draft: out, pagesRead: scan.pages.length };
 }
 
-module.exports = { VOICES, ROLES, CUSTOM_ROLE, roleDesc, roleList, DEFAULTS, E164, normalize, validate, opening, voicePrompt, backendPrompt, tools, draftFromWebsite, DRAFT_SCHEMA };
+module.exports = { VOICES, ROLES, CUSTOM_ROLE, roleDesc, roleList, DEFAULTS, E164, normalize, validate, opening, voicePrompt, backendPrompt, tools, languageLine, emergencyBlock, draftFromWebsite, DRAFT_SCHEMA };

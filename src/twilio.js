@@ -42,6 +42,8 @@ async function attachNumber(user, numberSid, base, agentId) {
       voiceMethod: 'POST',
       statusCallback: `${base}/twilio/status/${agentId}`,
       statusCallbackMethod: 'POST',
+      smsUrl: `${base}/twilio/sms/${agentId}`,
+      smsMethod: 'POST',
     });
   return { sid: n.sid, phoneNumber: n.phoneNumber };
 }
@@ -51,7 +53,7 @@ async function detachNumber(user, numberSid, base, agentId) {
   const c = client(user);
   const n = await c.incomingPhoneNumbers(numberSid).fetch();
   if (n.voiceUrl !== `${base}/twilio/voice/${agentId}`) return false;
-  await c.incomingPhoneNumbers(numberSid).update({ voiceUrl: '', statusCallback: '' });
+  await c.incomingPhoneNumbers(numberSid).update({ voiceUrl: '', statusCallback: '', smsUrl: '' });
   return true;
 }
 
@@ -83,6 +85,17 @@ async function placeCall(user, { from, to, twiml, statusCallback, timeLimitSec }
   return call.sid;
 }
 
+async function sendSms(user, { from, to, body }) {
+  const c = creds(user);
+  if (!c) return { ok: false, skipped: 'no_twilio' };
+  if (!from || !to || !body) return { ok: false, skipped: 'incomplete' };
+  if (process.env.SMS_MOCK === '1') {
+    return { ok: true, mocked: true, sid: `SM${Date.now().toString(36)}`, from, to, body };
+  }
+  const msg = await client(user).messages.create({ from, to, body });
+  return { ok: true, sid: msg.sid, from, to, body };
+}
+
 async function hangup(user, callSid) {
   await client(user).calls(callSid).update({ status: 'completed' });
 }
@@ -103,4 +116,4 @@ function validRequest(user, req, publicUrl) {
   return twilio.validateRequest(c.authToken, sig, publicUrl, req.body || {});
 }
 
-module.exports = { creds, client, verify, listNumbers, attachNumber, detachNumber, streamTwiml, sayTwiml, placeCall, hangup, transfer, validRequest };
+module.exports = { creds, client, verify, listNumbers, attachNumber, detachNumber, streamTwiml, sayTwiml, placeCall, sendSms, hangup, transfer, validRequest };

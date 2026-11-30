@@ -44,5 +44,47 @@ for (const t of agents.tools(all, { followUp: fu }).filter((t) => t.type === 'fu
     console.error(`tool ${t.name}:`, p);
   }
 }
+const bookingAgent = agents.normalize({
+  company: 'Pine Plumbing',
+  goal: 'Book visits',
+  bookJobs: true,
+  emergencyTransfer: true,
+  emergencyCell: '+14155550100',
+  transferNumber: '+14155550100',
+  languages: 'both',
+  role: 'hvac',
+  businessHours: 'Closed Sundays',
+});
+const names = agents.tools(bookingAgent).map((t) => t.name || t.type);
+if (!names.includes('book_job') || !names.includes('transfer_call')) {
+  failed++;
+  console.error('tool list missing book_job or transfer_call', names);
+}
+for (const t of agents.tools(bookingAgent).filter((t) => t.type === 'function')) {
+  const p = strictProblems(t.parameters);
+  if (p.length) {
+    failed++;
+    console.error(`tool ${t.name}:`, p);
+  }
+}
+const prompt = agents.voicePrompt(bookingAgent, { direction: 'inbound' });
+if (!/switch to Spanish and stay there/.test(prompt) || !/any hour/i.test(prompt)) {
+  failed++;
+  console.error('receptionist prompt missing Spanish switching or all-hours emergencies');
+}
+const emergency = require('../src/emergency');
+const language = require('../src/language');
+if (!emergency.shouldTransfer('the pipe burst', { hours: 'Closed', at: new Date('2026-01-04T08:00:00Z') })) {
+  failed++;
+  console.error('burst pipe was not treated as an emergency');
+}
+if (emergency.isEmergency('I need a quote for a new faucet')) {
+  failed++;
+  console.error('a routine faucet quote was treated as an emergency');
+}
+if (language.detect('Hola, necesito ayuda con la calefacción') !== 'es' || language.detect('Hi, I need a plumber tomorrow') !== 'en') {
+  failed++;
+  console.error('Spanish detection failed');
+}
 console.log(failed ? `check: ${failed} problem(s)` : 'check: ok');
 process.exit(failed ? 1 : 0);

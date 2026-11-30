@@ -155,7 +155,7 @@
 
   function route() {
     clearInterval(S.pollTimer);
-    const [view, id] = (location.hash.slice(1) || 'agents').split('/');
+    const [view, id] = (location.hash.slice(1) || 'home').split('/');
     $$('.nav-item').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
     closeNav();
     showLoading();
@@ -201,7 +201,7 @@
   $$('.nav-item').forEach((b) => b.addEventListener('click', () => go(b.dataset.view)));
   $('#logout').addEventListener('click', async () => {
     await fetch('/api/auth/logout', { method: 'POST' });
-    location.href = '/';
+    location.href = '/login';
   });
 
   // ---------------------------------------------------------------- agents
@@ -230,7 +230,7 @@
 
     main.innerHTML = `
       <div class="page-head">
-        <div><h1>Agents</h1><p>Voice agents that answer and place calls on your Twilio numbers.</p></div>
+        <div><h1>Your receptionist</h1><p>This is who answers the shop phone. Most owners only need the one created during setup.</p></div>
         <button class="btn ${agents.length ? 'primary' : ''}" id="newAgent">${icon('plus')} Create agent</button>
       </div>
       ${setupStrip()}
@@ -813,7 +813,7 @@
     if (!S.agents.length) S.agents = (await api('/agents')).agents;
     main.innerHTML = `
       <div class="page-head">
-        <div><h1>Call logs</h1><p>Every inbound, outbound and test call, with transcripts and AI summaries.</p></div>
+        <div><h1>Calls</h1><p>Every call, in plain language. Open one to read the transcript.</p></div>
         <div class="row">
           <select id="agentFilter" style="width:220px"><option value="">All agents</option>${S.agents.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select>
         </div>
@@ -942,8 +942,17 @@
     const st = S.settings;
     const themeSetting = window.VAFTheme?.get() || 'system';
     main.innerHTML = `
-      <div class="page-head"><div><h1>Settings</h1><p>Manage appearance and the provider accounts that power your workspace.</p></div></div>
+      <div class="page-head"><div><h1>Settings</h1><p>How the phone line, the AI, and Jobber are connected. Your agency can provide these for you.</p></div></div>
       <div class="page" style="max-width:820px">
+        ${st.twilio.platform ? '<div class="notice">Your agency already provides the phone account. Add keys here only if this shop should use its own Twilio account.</div>' : ''}
+        ${st.openai.agencyKey && !st.openai.ownKey ? '<div class="notice">Your agency pays for the AI on calls. You can still paste your own OpenAI key if you want to.</div>' : ''}
+        <div class="card">
+          <div class="card-head"><div><h2>Jobber</h2><p>Routine jobs are created in Jobber. The owner confirms the time by texting YES.</p></div>${st.jobber?.connected ? '<span class="pill ok"><span class="d"></span>Connected</span>' : '<span class="pill"><span class="d"></span>Not connected yet</span>'}</div>
+          <div class="card-body">
+            ${st.jobber?.configured ? `<a class="btn primary" href="/api/jobber/connect">Connect Jobber</a>` : '<p class="hint">This server does not have Jobber app credentials yet. Bookings are saved here and sent to Jobber once an admin adds JOBBER_CLIENT_ID and JOBBER_CLIENT_SECRET.</p>'}
+            ${st.jobber?.connected ? '<div class="row" style="margin-top:12px"><button class="btn ghost danger" id="jobberOff" type="button">Disconnect Jobber</button></div>' : ''}
+          </div>
+        </div>
         <div class="card">
           <div class="card-head"><div><h2>Appearance</h2><p>Use your device preference or choose a theme for this browser.</p></div><span class="pill accent">Local preference</span></div>
           <div class="card-body">
@@ -1081,6 +1090,11 @@
         btn.textContent = 'Verify and connect';
       }
     };
+    $('#jobberOff') && ($('#jobberOff').onclick = async () => {
+      if (!(await confirmBox({ title: 'Disconnect Jobber?', message: 'New bookings stay saved here until Jobber is connected again.', okLabel: 'Disconnect', danger: true }))) return;
+      await api('/jobber', { method: 'DELETE' });
+      renderSettings();
+    });
     $('#ghlOff') && ($('#ghlOff').onclick = async () => {
       if (!(await confirmBox({ title: 'Disconnect GoHighLevel?', message: 'New leads and call results stop syncing until you reconnect.', okLabel: 'Disconnect', danger: true }))) return;
       S.settings = await api('/settings/ghl', { method: 'DELETE' });
@@ -1093,8 +1107,13 @@
   (async function boot() {
     S.me = await api('/me');
     const name = S.me.user.name || S.me.user.email;
-    $('#who').textContent = S.me.user.email;
+    $('#who').textContent = S.me.actingAsShop ? (S.me.user.name || S.me.user.email) : S.me.user.email;
     $('#initials').textContent = initials(name);
+    if (!location.hash) {
+      const agencyHome = S.me.user.role === 'agency_admin' && !S.me.actingAsShop;
+      history.replaceState(null, '', '#' + (agencyHome ? 'clients' : 'home'));
+    }
+    window.VAF.applyShell?.(S.me);
     await loadSettings();
     route();
   })().catch((err) => {

@@ -16,6 +16,9 @@
 const WebSocket = require('ws');
 const agents = require('./agents');
 const calls = require('./calls');
+const emergency = require('./emergency');
+const language = require('./language');
+const receptionist = require('./receptionist');
 const { decrypt } = require('./secrets');
 const { clip } = require('./util');
 
@@ -83,6 +86,8 @@ function startBridge({ call, agent, user, transport }) {
   const captured = {};
   const followUpAnswers = {}; // form follow-up calls: answers to the configured questions
   const seenTypes = new Set();
+  let emergencyFired = false;
+  let spanishSwitched = false;
   let saveTimer = null;
   let maxTimer = null;
   let watchTimer = null;
@@ -301,8 +306,46 @@ function startBridge({ call, agent, user, transport }) {
     } else {
       farewellAt = 0;
     }
-    transport.onTranscript?.(role, clean(turn.text), turn.idx);
+    const spoken = clean(turn.text);
+    transport.onTranscript?.(role, spoken, turn.idx);
+    if (role === 'caller') {
+      maybeLanguage(spoken);
+      maybeEmergency(spoken);
+    }
     scheduleSave();
+  }
+
+  function maybeLanguage(spoken) {
+    if (spanishSwitched || !language.allowsSpanish(a) || language.detect(spoken) !== 'es') return;
+    spanishSwitched = true;
+    calls.patchCall(call.id, { language: 'es' }).catch(() => {});
+    send({
+      type: 'session.instructions.append',
+      delegation_id: null,
+      content: 'The caller is speaking Spanish. From this moment speak only neutral Latin American Spanish. Stay in Spanish unless they clearly switch back to English.',
+    });
+    transport.onStatus?.('spanish');
+  }
+
+  // Guaranteed transfer. Business hours are not consulted.
+  function maybeEmergency(spoken) {
+    if (emergencyFired || stopped || endedReason) return;
+    const tradeLine = a.role === 'plumber' || a.role === 'hvac' || a.emergencyTransfer;
+    if (!tradeLine || !emergency.shouldTransfer(spoken, { hours: a.businessHours, at: new Date() })) return;
+    const number = a.emergencyCell || a.transferNumber;
+    const hit = emergency.match(spoken);
+    emergencyFired = true;
+    calls.patchCall(call.id, { emergency: true, emergencyMatch: hit?.id || 'emergency' }).catch(() => {});
+    if (!number) {
+      calls.patchCall(call.id, { lastError: 'Emergency detected but no owner cell is set' }).catch(() => {});
+      return;
+    }
+    send({
+      type: 'session.instructions.append',
+      delegation_id: null,
+      content: 'This is an emergency. Say one short sentence that you are connecting them to the owner now, then stop. The call is being transferred.',
+    });
+    setTimeout(() => transferCall(`emergency:${hit?.id || 'emergency'}`, { number, immediate: true }), 30);
   }
 
   function scheduleSave() {
@@ -331,6 +374,13 @@ function startBridge({ call, agent, user, transport }) {
       for (const [k, v] of Object.entries(args)) if (typeof v === 'string' && v.trim()) captured[k] = clip(v.trim(), 500);
       calls.patchCall(call.id, { captured }).catch(() => {});
       output = { ok: true, saved: Object.keys(captured) };
+    } else if (item.name === 'book_job' && a.bookJobs) {
+      try {
+        const booking = await receptionist.bookJob({ user, agent, call, details: args });
+        output = { ok: true, status: booking.data.status, window: booking.data.window, note: 'The visit is saved. Tell the caller the owner will confirm the time by text. Do not promise a clock time the owner has not confirmed.' };
+      } catch (err) {
+        output = { ok: false, error: err.message };
+      }
     } else if (item.name === 'end_call') {
       output = { ok: true, note: 'The call will end after your goodbye finishes playing. Do not say anything else.' };
       setTimeout(() => endCall('agent_ended', args.reason), 0);
@@ -364,13 +414,15 @@ function startBridge({ call, agent, user, transport }) {
     stop(reason);
   }
 
-  async function transferCall(reason) {
+  async function transferCall(reason, opts = {}) {
     if (stopped || endedReason) return;
+    const number = opts.number || a.transferNumber;
+    if (!number) return;
     endedReason = 'transferred';
-    calls.patchCall(call.id, { transferredTo: a.transferNumber, endNote: clip(reason || '', 300) }).catch(() => {});
-    await drain();
+    calls.patchCall(call.id, { transferredTo: number, endNote: clip(reason || '', 300), emergency: String(reason || '').startsWith('emergency') ? true : undefined }).catch(() => {});
+    if (!opts.immediate) await drain();
     try {
-      await transport.transfer(a.transferNumber);
+      await transport.transfer(number);
     } catch (err) {
       log('transfer failed', err.message);
       calls.patchCall(call.id, { lastError: `Transfer failed: ${clip(err.message, 200)}` }).catch(() => {});

@@ -12,7 +12,7 @@ const byNewest = (a, b) => (b.created_at || '').localeCompare(a.created_at || ''
 // ---------------------------------------------------------------- file store
 
 function fileStore(file) {
-  let db = { users: {}, agents: {}, calls: {}, forms: {}, submissions: {} };
+  let db = { users: {}, agents: {}, calls: {}, forms: {}, submissions: {}, bookings: {}, messages: {} };
   let timer = null;
   let writing = Promise.resolve();
 
@@ -46,7 +46,7 @@ function fileStore(file) {
     kind: 'file',
     async init() {
       try {
-        db = { users: {}, agents: {}, calls: {}, forms: {}, submissions: {}, ...JSON.parse(fs.readFileSync(file, 'utf8')) };
+        db = { users: {}, agents: {}, calls: {}, forms: {}, submissions: {}, bookings: {}, messages: {}, ...JSON.parse(fs.readFileSync(file, 'utf8')) };
       } catch (err) {
         if (err.code !== 'ENOENT') console.warn('[store] could not read', file, err.message);
       }
@@ -65,6 +65,21 @@ function fileStore(file) {
     },
     async saveUser(u) {
       return put('users', u);
+    },
+    async listUsersByAgency(agencyId) {
+      return Object.values(db.users)
+        .filter((u) => u.data?.agencyId === agencyId)
+        .map(copy)
+        .sort(byNewest);
+    },
+    async findAgencyByDomain(domain) {
+      const host = String(domain || '').toLowerCase();
+      if (!host) return null;
+      return (
+        copy(
+          Object.values(db.users).find((u) => u.data?.role === 'agency_admin' && String(u.data?.brand?.domain || '').toLowerCase() === host),
+        ) || null
+      );
     },
     // agents
     async listAgents(userId) {
@@ -112,6 +127,48 @@ function fileStore(file) {
       const cur = db.calls[id];
       if (!cur || cur.data?.finalizedAt) return null;
       return this.patchCallData(id, { finalizedAt: at });
+    },
+    async claimCallFlag(id, key, value) {
+      const cur = db.calls[id];
+      if (!cur || !key || Object.prototype.hasOwnProperty.call(cur.data || {}, key)) return null;
+      return this.patchCallData(id, { [key]: value });
+    },
+    // bookings (Jobber jobs waiting on an owner YES)
+    async listBookings(userId, { limit = 100 } = {}) {
+      return Object.values(db.bookings)
+        .filter((b) => b.user_id === userId)
+        .sort(byNewest)
+        .slice(0, limit)
+        .map(copy);
+    },
+    async getBooking(id) {
+      return copy(db.bookings[id]) || null;
+    },
+    async saveBooking(b) {
+      return put('bookings', b);
+    },
+    async patchBookingData(id, patch) {
+      const cur = db.bookings[id];
+      if (!cur) return null;
+      cur.data = { ...(cur.data || {}), ...copy(patch) };
+      cur.updated_at = now();
+      persist();
+      return copy(cur);
+    },
+    async latestPendingBooking(userId) {
+      const list = await this.listBookings(userId, { limit: 50 });
+      return list.find((b) => b.data?.status === 'pending') || null;
+    },
+    // SMS log
+    async listMessages(userId, { limit = 100 } = {}) {
+      return Object.values(db.messages)
+        .filter((m) => m.user_id === userId)
+        .sort(byNewest)
+        .slice(0, limit)
+        .map(copy);
+    },
+    async saveMessage(m) {
+      return put('messages', m);
     },
     // forms
     async listForms(userId) {
@@ -205,6 +262,14 @@ function pgStore(url) {
           CREATE INDEX IF NOT EXISTS submissions_user_idx ON submissions(user_id, created_at DESC);
           CREATE INDEX IF NOT EXISTS submissions_form_idx ON submissions(form_id);
           CREATE INDEX IF NOT EXISTS submissions_due_idx ON submissions ((data->>'callStatus'), (data->>'callAt'));
+          CREATE TABLE IF NOT EXISTS bookings (
+            id text PRIMARY KEY, user_id text NOT NULL, data jsonb NOT NULL DEFAULT '{}',
+            created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
+          CREATE INDEX IF NOT EXISTS bookings_user_idx ON bookings(user_id, created_at DESC);
+          CREATE TABLE IF NOT EXISTS messages (
+            id text PRIMARY KEY, user_id text NOT NULL, data jsonb NOT NULL DEFAULT '{}',
+            created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
+          CREATE INDEX IF NOT EXISTS messages_user_idx ON messages(user_id, created_at DESC);
         `);
       } finally {
         await c.query('SELECT pg_advisory_unlock(727274002)').catch(() => {});
@@ -227,6 +292,14 @@ function pgStore(url) {
          RETURNING *`,
         [u.id, u.email, u.password_hash, JSON.stringify(u.data || {})],
       );
+    },
+    async listUsersByAgency(agencyId) {
+      return q(`SELECT * FROM users WHERE data->>'agencyId' = $1 ORDER BY created_at DESC`, [agencyId]);
+    },
+    async findAgencyByDomain(domain) {
+      const host = String(domain || '').toLowerCase();
+      if (!host) return null;
+      return one(`SELECT * FROM users WHERE data->>'role' = 'agency_admin' AND lower(data->'brand'->>'domain') = $1 LIMIT 1`, [host]);
     },
     async listAgents(userId) {
       return q('SELECT * FROM agents WHERE user_id=$1 ORDER BY created_at DESC', [userId]);
@@ -277,6 +350,46 @@ function pgStore(url) {
         `UPDATE calls SET data = data || jsonb_build_object('finalizedAt', $2::text), updated_at = now()
          WHERE id = $1 AND NOT (data ? 'finalizedAt') RETURNING *`,
         [id, at],
+      );
+    },
+    async claimCallFlag(id, key, value) {
+      if (!/^[A-Za-z][A-Za-z0-9_]{0,40}$/.test(key || '')) return null;
+      return one(
+        `UPDATE calls SET data = data || jsonb_build_object($2::text, $3::text), updated_at = now()
+         WHERE id = $1 AND NOT (data ? $2) RETURNING *`,
+        [id, key, value],
+      );
+    },
+    async listBookings(userId, { limit = 100 } = {}) {
+      return q('SELECT * FROM bookings WHERE user_id=$1 ORDER BY created_at DESC LIMIT $2', [userId, limit]);
+    },
+    async getBooking(id) {
+      return one('SELECT * FROM bookings WHERE id=$1', [id]);
+    },
+    async saveBooking(b) {
+      return one(
+        `INSERT INTO bookings (id, user_id, data) VALUES ($1,$2,$3)
+         ON CONFLICT (id) DO UPDATE SET data=EXCLUDED.data, updated_at=now() RETURNING *`,
+        [b.id, b.user_id, JSON.stringify(b.data || {})],
+      );
+    },
+    async patchBookingData(id, patch) {
+      return one(`UPDATE bookings SET data = data || $2::jsonb, updated_at = now() WHERE id = $1 RETURNING *`, [id, JSON.stringify(patch || {})]);
+    },
+    async latestPendingBooking(userId) {
+      return one(
+        `SELECT * FROM bookings WHERE user_id=$1 AND data->>'status' = 'pending' ORDER BY created_at DESC LIMIT 1`,
+        [userId],
+      );
+    },
+    async listMessages(userId, { limit = 100 } = {}) {
+      return q('SELECT * FROM messages WHERE user_id=$1 ORDER BY created_at DESC LIMIT $2', [userId, limit]);
+    },
+    async saveMessage(m) {
+      return one(
+        `INSERT INTO messages (id, user_id, data) VALUES ($1,$2,$3)
+         ON CONFLICT (id) DO UPDATE SET data=EXCLUDED.data, updated_at=now() RETURNING *`,
+        [m.id, m.user_id, JSON.stringify(m.data || {})],
       );
     },
     // forms

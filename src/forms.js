@@ -11,6 +11,7 @@ const llm = require('./llm');
 const { S } = llm;
 const ghl = require('./ghl');
 const tw = require('./twilio');
+const accounts = require('./accounts');
 const agents = require('./agents');
 const calls = require('./calls');
 const secrets = require('./secrets');
@@ -296,9 +297,10 @@ async function placeFollowUp(sub) {
   const agentRow = form.call.agentId ? await store.getAgent(form.call.agentId) : null;
   if (!agentRow || agentRow.user_id !== user.id) return fail('failed', 'No agent is selected for follow-up calls');
   if (!agentRow.data.phoneNumber) return fail('failed', 'The agent has no Twilio number attached');
-  if (!tw.creds(user)) return fail('failed', 'Twilio is not connected');
+  const platform = await accounts.withPlatformKeys(user);
+  if (!tw.creds(platform)) return fail('failed', 'Twilio is not connected');
   const live = require('./live');
-  if (!live.openaiKeyFor(user)) return fail('failed', 'No OpenAI API key saved');
+  if (!live.openaiKeyFor(platform)) return fail('failed', 'No OpenAI API key saved');
   const base = baseUrl();
   if (!/^https:\/\//.test(base)) return fail('failed', 'PUBLIC_BASE_URL must be set to the public https address');
   if (!live.canAccept().ok) {
@@ -318,7 +320,7 @@ async function placeFollowUp(sub) {
   await calls.patchCall(call.id, { followUp: followUpScript(form, { submissionId: sub.id, contact: d.contact, data: d }) });
   const twiml = tw.streamTwiml(`${base.replace(/^http/, 'ws')}/twilio/media`, { callId: call.id, token: secrets.makeToken('stream', call.id, STREAM_TTL) });
   try {
-    const sid = await tw.placeCall(user, { from: a.phoneNumber, to: d.contact.phone, twiml, statusCallback: `${base}/twilio/status/${agentRow.id}`, timeLimitSec: a.maxMinutes * 60 + 30 });
+    const sid = await tw.placeCall(platform, { from: a.phoneNumber, to: d.contact.phone, twiml, statusCallback: `${base}/twilio/status/${agentRow.id}`, timeLimitSec: a.maxMinutes * 60 + 30 });
     await calls.patchCall(call.id, { call_sid: sid, status: 'dialing' });
     await store.patchSubmissionData(sub.id, { callStatus: 'calling', callId: call.id, callAttempts: (d.callAttempts || 0) + 1, callError: null });
   } catch (err) {

@@ -16,6 +16,11 @@ const live = require('./live');
 const forms = require('./forms');
 const ghl = require('./ghl');
 const llm = require('./llm');
+const accounts = require('./accounts');
+const brand = require('./brand');
+const onboarding = require('./onboarding');
+const sms = require('./sms');
+const product = require('./product-routes');
 const { uid, str, clip, validEmail } = require('./util');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
@@ -69,7 +74,14 @@ function rateLimited(key, limit, windowMs) {
 }
 
 function userView(u) {
-  return { id: u.id, email: u.email, name: u.data?.name || '' };
+  return {
+    id: u.id,
+    email: u.email,
+    name: u.data?.name || '',
+    role: accounts.roleOf(u),
+    accountKind: u.data?.accountKind || (accounts.isAgency(u) ? 'agency' : 'shop'),
+    agencyId: u.data?.agencyId || null,
+  };
 }
 
 function agentView(row, req) {
@@ -103,10 +115,12 @@ function callView(row, { full = false } = {}) {
     endedReason: d.endedReason,
     outcome: d.analysis?.outcome || null,
     summary: d.analysis?.summary || '',
+    emergency: !!d.emergency,
+    language: d.language || null,
     live: live.isLive(d),
     created_at: row.created_at,
   };
-  if (full) Object.assign(v, { transcript: d.transcript || [], captured: d.captured || {}, analysis: d.analysis || null, webhook: d.webhook || null, lastError: d.lastError || null, transferredTo: d.transferredTo || null, model: d.model, voice: d.voice });
+  if (full) Object.assign(v, { transcript: d.transcript || [], captured: d.captured || {}, analysis: d.analysis || null, webhook: d.webhook || null, lastError: d.lastError || null, transferredTo: d.transferredTo || null, emergency: !!d.emergency, emergencyMatch: d.emergencyMatch || null, language: d.language || null, model: d.model, voice: d.voice });
   return v;
 }
 
@@ -135,7 +149,11 @@ app.get('/api/health', (req, res) => {
   res.status(cap.reason === 'draining' ? 503 : 200).json({ ok: cap.reason !== 'draining', store: store.kind, activeCalls: live.active.size, maxCalls: live.MAX_ACTIVE, accepting: cap.ok });
 });
 
-app.get('/', (req, res) => res.sendFile(path.join(PUBLIC, 'index.html')));
+app.get('/', wrap(async (req, res) => {
+  const agency = await store.findAgencyByDomain(accounts.normalizeDomain(req.hostname));
+  res.sendFile(path.join(PUBLIC, agency ? 'login.html' : 'index.html'));
+}));
+app.get('/login', (req, res) => res.sendFile(path.join(PUBLIC, 'login.html')));
 app.get('/app', (req, res) => res.sendFile(path.join(PUBLIC, 'app.html')));
 // Public lead form. Embeddable on the customer's own site (iframe), so framing is allowed here only.
 app.get('/f/:id', (req, res) => {
@@ -156,11 +174,22 @@ async function formCompany(row) {
   return owner?.data?.name || '';
 }
 
+app.get('/api/public/brand', wrap(async (req, res) => {
+  const host = accounts.normalizeDomain(str(req.query.host) || req.hostname);
+  const agency = host ? await store.findAgencyByDomain(host) : null;
+  const view = agency ? brand.fromAgency(agency) : brand.platform();
+  res.set('Cache-Control', 'no-store');
+  res.json({ brand: brand.publicBrand(view) });
+}));
+
 app.get('/api/public/forms/:id', wrap(async (req, res) => {
   const row = await store.getForm(req.params.id);
   if (!row || !forms.normalize(row.data).active) return res.status(404).json({ error: 'This form is not available' });
+  const owner = await store.getUser(row.user_id);
+  const agency = owner ? await accounts.agencyFor(owner) : null;
+  const view = agency ? brand.fromAgency(agency) : brand.platform();
   res.set('Cache-Control', 'no-store');
-  res.json(forms.publicView(row, await formCompany(row)));
+  res.json({ ...forms.publicView(row, await formCompany(row)), brand: brand.publicBrand(view) });
 }));
 
 app.post('/api/public/forms/:id/submit', wrap(async (req, res) => {
@@ -183,7 +212,18 @@ app.post('/api/auth/signup', wrap(async (req, res) => {
   if (!validEmail(email)) throw httpError(400, 'Enter a valid email');
   if (password.length < 8) throw httpError(400, 'Password must be at least 8 characters');
   if (await store.getUserByEmail(email)) throw httpError(409, 'An account with this email already exists');
-  const user = await store.saveUser({ id: uid('usr_'), email, password_hash: await S.hashPassword(password), data: { name: clip(str(req.body?.name), 80) } });
+  const kind = req.body?.accountType === 'agency' ? 'agency' : 'shop';
+  const name = clip(str(req.body?.name), 80);
+  const data = { name, role: kind === 'agency' ? 'agency_admin' : 'shop_user', accountKind: kind };
+  if (kind === 'agency') {
+    data.onboarding = { complete: true, step: 'done' };
+    data.brand = { name: name || 'Agency', logoUrl: '', primary: '#0f5c56', accent: '#c47b12', domain: '', hidePlatform: true };
+  } else {
+    data.onboarding = onboarding.normalize({ businessName: name, step: 'business', complete: false });
+    const hostAgency = await store.findAgencyByDomain(accounts.normalizeDomain(req.hostname));
+    if (hostAgency) data.agencyId = hostAgency.id;
+  }
+  const user = await store.saveUser({ id: uid('usr_'), email, password_hash: await S.hashPassword(password), data });
   setSession(req, res, user.id);
   res.json({ user: userView(user) });
 }));
@@ -221,25 +261,52 @@ async function verifyOpenAIKey(key) {
 
 const api = express.Router();
 api.use(wrap(async (req, res, next) => {
-  req.user = await userFromCookie(req.headers.cookie);
-  if (!req.user) throw httpError(401, 'Login required');
+  const actor = await userFromCookie(req.headers.cookie);
+  if (!actor) throw httpError(401, 'Login required');
+  req.actor = actor;
+  req.user = actor;
+  req.actingAsShop = false;
+  if (accounts.isAgency(actor) && actor.data?.activeShopId) {
+    const shop = await store.getUser(actor.data.activeShopId);
+    if (shop && shop.data?.agencyId === actor.id && accounts.roleOf(shop) === 'shop_user') {
+      req.user = shop;
+      req.actingAsShop = true;
+    }
+  }
   next();
 }));
 app.use('/api', api);
 
-api.get('/me', (req, res) => {
-  res.json({ user: userView(req.user), voices: agents.VOICES, roles: agents.roleList(), models: { live: live.LIVE_MODEL(), delegate: live.DELEGATE_MODEL() }, baseUrl: baseUrl(req) });
-});
+api.get('/me', wrap(async (req, res) => {
+  const agency = req.actingAsShop ? req.actor : await accounts.agencyFor(req.user);
+  const view = brand.forViewer({ user: req.user, agency, actingAsShop: !!req.actingAsShop });
+  const ob = req.user.data?.onboarding || (accounts.isAgency(req.user) ? { complete: true, step: 'done' } : {});
+  res.json({
+    user: userView(req.user),
+    actor: req.actingAsShop ? userView(req.actor) : null,
+    actingAsShop: !!req.actingAsShop,
+    brand: brand.publicBrand(view),
+    onboarding: onboarding.normalize(ob),
+    voices: agents.VOICES,
+    roles: agents.roleList(),
+    models: { live: live.LIVE_MODEL(), delegate: live.DELEGATE_MODEL() },
+    baseUrl: baseUrl(req),
+  });
+}));
 
 // settings
 
-function settingsView(u) {
+function settingsView(u, agency) {
   const t = u.data?.twilio || {};
   const ownKey = S.decrypt(u.data?.openaiKeyEnc);
+  const agencyKey = !!(agency && S.decrypt(agency.data?.openaiKeyEnc));
+  const agencyTwilio = !!(agency && tw.creds(agency));
+  const j = u.data?.jobber || {};
   return {
-    twilio: { connected: !!tw.creds(u), accountSid: t.accountSid || '', friendlyName: t.friendlyName || '', tokenHint: t.tokenHint || '' },
-    openai: { ownKey: !!ownKey, keyHint: S.hint(ownKey), platformKey: !!process.env.OPENAI_API_KEY },
+    twilio: { connected: !!tw.creds(u), accountSid: t.accountSid || '', friendlyName: t.friendlyName || '', tokenHint: t.tokenHint || '', platform: agencyTwilio && !tw.creds(u) },
+    openai: { ownKey: !!ownKey, keyHint: S.hint(ownKey), platformKey: !!process.env.OPENAI_API_KEY || agencyKey, agencyKey },
     ghl: { connected: !!ghl.creds(u), locationId: u.data?.ghl?.locationId || '', tokenHint: u.data?.ghl?.tokenHint || '' },
+    jobber: { connected: !!(j.accessTokenEnc || j.refreshTokenEnc), configured: !!(process.env.JOBBER_CLIENT_ID && process.env.JOBBER_CLIENT_SECRET), accountName: j.accountName || '' },
   };
 }
 
@@ -259,7 +326,10 @@ api.delete('/settings/ghl', wrap(async (req, res) => {
   res.json(settingsView(await store.saveUser(u)));
 }));
 
-api.get('/settings', (req, res) => res.json(settingsView(req.user)));
+api.get('/settings', wrap(async (req, res) => {
+  const agency = await accounts.agencyFor(req.user);
+  res.json(settingsView(req.user, agency));
+}));
 
 api.put('/settings/twilio', wrap(async (req, res) => {
   const accountSid = str(req.body?.accountSid);
@@ -288,7 +358,7 @@ api.put('/settings/openai', wrap(async (req, res) => {
 
 api.get('/twilio/numbers', wrap(async (req, res) => {
   try {
-    res.json({ numbers: await tw.listNumbers(req.user) });
+    res.json({ numbers: await tw.listNumbers(await accounts.withPlatformKeys(req.user)) });
   } catch (err) {
     throw httpError(err.status || 502, err.message);
   }
@@ -340,7 +410,7 @@ api.put('/agents/:id', wrap(async (req, res) => {
 
 api.delete('/agents/:id', wrap(async (req, res) => {
   const a = await ownedAgent(req);
-  if (a.data.phoneNumberSid) await tw.detachNumber(req.user, a.data.phoneNumberSid, baseUrl(req), a.id).catch(() => {});
+  if (a.data.phoneNumberSid) await tw.detachNumber(await accounts.withPlatformKeys(req.user), a.data.phoneNumberSid, baseUrl(req), a.id).catch(() => {});
   await store.deleteAgent(a.id);
   res.json({ ok: true });
 }));
@@ -350,14 +420,15 @@ api.put('/agents/:id/number', wrap(async (req, res) => {
   const base = baseUrl(req);
   if (!/^https:\/\//.test(base) && process.env.TWILIO_SKIP_SIGNATURE !== '1') throw httpError(400, 'Twilio needs a public https URL. Set PUBLIC_BASE_URL (on Railway: your app domain).');
   const sid = str(req.body?.numberSid);
-  if (a.data.phoneNumberSid && a.data.phoneNumberSid !== sid) await tw.detachNumber(req.user, a.data.phoneNumberSid, base, a.id).catch(() => {});
+  const platformUser = await accounts.withPlatformKeys(req.user);
+  if (a.data.phoneNumberSid && a.data.phoneNumberSid !== sid) await tw.detachNumber(platformUser, a.data.phoneNumberSid, base, a.id).catch(() => {});
   if (!sid) {
     a.data = { ...a.data, phoneNumber: '', phoneNumberSid: '' };
     return res.json({ agent: agentView(await store.saveAgent(a), req) });
   }
   let n;
   try {
-    n = await tw.attachNumber(req.user, sid, base, a.id);
+    n = await tw.attachNumber(platformUser, sid, base, a.id);
   } catch (err) {
     throw httpError(err.status && err.status < 500 ? 400 : 502, `Twilio: ${err.message}`);
   }
@@ -387,7 +458,7 @@ api.post('/agents/:id/call', wrap(async (req, res) => {
   const call = await calls.createCall({ user: req.user, agent: a, direction: 'outbound', from: data.phoneNumber, to, contact });
   const twiml = tw.streamTwiml(`${wsBase(base)}/twilio/media`, { callId: call.id, token: S.makeToken('stream', call.id, STREAM_TTL) });
   try {
-    const sid = await tw.placeCall(req.user, { from: data.phoneNumber, to, twiml, statusCallback: `${base}/twilio/status/${a.id}`, timeLimitSec: data.maxMinutes * 60 + 30 });
+    const sid = await tw.placeCall(await accounts.withPlatformKeys(req.user), { from: data.phoneNumber, to, twiml, statusCallback: `${base}/twilio/status/${a.id}`, timeLimitSec: data.maxMinutes * 60 + 30 });
     const saved = await calls.patchCall(call.id, { call_sid: sid, status: 'dialing' });
     res.json({ call: callView(saved) });
   } catch (err) {
@@ -549,7 +620,7 @@ api.get('/calls/:id', wrap(async (req, res) => {
 api.post('/calls/:id/hangup', wrap(async (req, res) => {
   const c = await store.getCall(req.params.id);
   if (!c || c.user_id !== req.user.id) throw httpError(404, 'Call not found');
-  if (c.call_sid) await tw.hangup(req.user, c.call_sid).catch((err) => console.warn('[hangup]', err.message));
+  if (c.call_sid) await tw.hangup(await accounts.withPlatformKeys(req.user), c.call_sid).catch((err) => console.warn('[hangup]', err.message));
   live.active.get(c.id)?.stop('hung_up_from_dashboard');
   res.json({ ok: true });
 }));
@@ -558,27 +629,28 @@ api.post('/calls/:id/hangup', wrap(async (req, res) => {
 
 async function twilioContext(req) {
   const agent = await store.getAgent(req.params.agentId);
-  const user = agent && (await store.getUser(agent.user_id));
-  if (!agent || !user) return {};
+  const owner = agent && (await store.getUser(agent.user_id));
+  if (!agent || !owner) return {};
+  const user = await accounts.withPlatformKeys(owner);
   const ok = tw.validRequest(user, req, baseUrl(req) + req.originalUrl);
-  return ok ? { agent, user } : { invalid: true };
+  return ok ? { agent, user, owner } : { invalid: true };
 }
 
 app.post('/twilio/voice/:agentId', wrap(async (req, res) => {
-  const { agent, user, invalid } = await twilioContext(req);
+  const { agent, user, owner, invalid } = await twilioContext(req);
   res.type('text/xml');
   if (invalid) return res.status(403).send(tw.sayTwiml('Request could not be verified.'));
   if (!agent) return res.send(tw.sayTwiml('Sorry, this number is not configured.'));
   if (!live.openaiKeyFor(user)) return res.send(tw.sayTwiml('Sorry, the assistant is not available right now.'));
   if (!live.canAccept().ok) return res.send(tw.sayTwiml('Sorry, all of our lines are busy right now. Please call back in a few minutes.'));
-  const call = await calls.createCall({ user, agent, direction: 'inbound', from: str(req.body.From), to: str(req.body.To), callSid: str(req.body.CallSid) });
+  const call = await calls.createCall({ user: owner || user, agent, direction: 'inbound', from: str(req.body.From), to: str(req.body.To), callSid: str(req.body.CallSid) });
   res.send(tw.streamTwiml(`${wsBase(baseUrl(req))}/twilio/media`, { callId: call.id, token: S.makeToken('stream', call.id, STREAM_TTL) }));
 }));
 
 const FINAL = new Set(['completed', 'busy', 'no-answer', 'failed', 'canceled']);
 
 app.post('/twilio/status/:agentId', wrap(async (req, res) => {
-  const { agent, invalid } = await twilioContext(req);
+  const { agent, owner, invalid } = await twilioContext(req);
   if (invalid || !agent) return res.status(invalid ? 403 : 404).end();
   const call = await store.getCallBySid(str(req.body.CallSid));
   if (call && call.agent_id === agent.id) {
@@ -591,9 +663,13 @@ app.post('/twilio/status/:agentId', wrap(async (req, res) => {
     else if (status === 'ringing' && !call.data.startedAt) patch.status = 'ringing';
     await calls.patchCall(call.id, patch);
     if (FINAL.has(status) && !call.data.startedAt) calls.finalize(call.id);
+    sms.onCallStatus({ call, status, user: owner, agent }).catch((err) => console.warn('[sms]', err.message));
   }
   res.status(204).end();
 }));
+
+product.register(api, { wrap, httpError, baseUrl, rateLimited });
+product.registerPublic(app, { wrap, baseUrl });
 
 // ---------- errors
 
@@ -621,7 +697,11 @@ server.on('upgrade', async (req, socket, head) => {
       const origin = req.headers.origin;
       const host = req.headers['x-forwarded-host'] || req.headers.host;
       if (!origin || new URL(origin).host !== host) throw new Error('bad origin');
-      const user = await userFromCookie(req.headers.cookie);
+      let user = await userFromCookie(req.headers.cookie);
+      if (user && accounts.isAgency(user) && user.data?.activeShopId) {
+        const shop = await store.getUser(user.data.activeShopId);
+        if (shop && shop.data?.agencyId === user.id && accounts.roleOf(shop) === 'shop_user') user = shop;
+      }
       const agent = user && (await store.getAgent(searchParams.get('agent') || ''));
       if (!agent || agent.user_id !== user.id) throw new Error('forbidden');
       const sim = {
@@ -678,7 +758,8 @@ function onTwilioStream(ws) {
       }
       const call = await store.getCall(p.callId);
       const agent = call && (await store.getAgent(call.agent_id));
-      const user = agent && (await store.getUser(agent.user_id));
+      const owner = agent && (await store.getUser(agent.user_id));
+      const user = owner && (await accounts.withPlatformKeys(owner));
       if (!call || !agent || !user) return ws.close();
       const callSid = m.start?.callSid || call.call_sid;
       if (callSid && callSid !== call.call_sid) await calls.patchCall(call.id, { call_sid: callSid });
@@ -704,7 +785,8 @@ function onTwilioStream(ws) {
 }
 
 // Browser test call: same bridge, the browser speaks mu-law over a small JSON protocol.
-async function onTestCall(ws, user, agent, sim) {
+async function onTestCall(ws, owner, agent, sim) {
+  const user = await accounts.withPlatformKeys(owner);
   const send = (m) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m));
   // Simulated phone call in the browser: same bridge, prompts and tools as a real Twilio call.
   const own = agent.data.phoneNumber || '+15550100000';

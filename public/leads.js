@@ -32,7 +32,7 @@
     F.id = forms.some((f) => f.id === id) ? id : null;
     main.innerHTML = `
       <div class="page-head">
-        <div><h1>Forms</h1><p>Share a form, capture leads into your CRM and GoHighLevel, and call each lead automatically.</p></div>
+        <div><h1>Lead forms</h1><p>A simple page you can share. New leads can be called back and sent to GoHighLevel.</p></div>
         <button class="btn ${forms.length ? 'primary' : ''}" id="newForm">${icon('plus')} Create form</button>
       </div>
       <div class="workspace">
@@ -452,7 +452,7 @@
     const { forms } = await api('/forms');
     main.innerHTML = `
       <div class="page-head">
-        <div><h1>CRM</h1><p>Every form lead, their answers, the follow-up call and the GoHighLevel sync.</p></div>
+        <div><h1>Leads</h1><p>People who filled in a form, and what happened on the follow-up call.</p></div>
         <div class="row">
           <select id="crmForm" style="width:200px"><option value="">All forms</option>${forms.map((f) => `<option value="${f.id}" ${f.id === C.formId ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select>
           <select id="crmStatus" style="width:160px"><option value="">Any call status</option>${Object.entries(CALL_STATUS).map(([k, [l]]) => `<option value="${k}" ${k === C.status ? 'selected' : ''}>${l}</option>`).join('')}</select>

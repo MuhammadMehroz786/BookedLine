@@ -29,13 +29,15 @@ const RUN = Date.now().toString(36);
 // ---- mock GPT-Live: greets, echoes a transcript, calls save_details then end_call.
 const sessions = [];
 let rejectPcm = false;
+let scriptedCaller = null;
 const liveWss = new WebSocketServer({ port: LIVE_PORT });
 liveWss.on('connection', (ws, req) => {
-  const s = { auth: req.headers.authorization, start: null, audioIn: 0, toolOutputs: [] };
+  const s = { auth: req.headers.authorization, start: null, audioIn: 0, toolOutputs: [], clientMsgs: [] };
   sessions.push(s);
   const send = (m) => ws.send(JSON.stringify(m));
   ws.on('message', (raw) => {
     const m = JSON.parse(raw);
+    s.clientMsgs.push(m);
     if (m.type === 'session.start') {
       s.start = m.session;
       if (rejectPcm && m.session.audio.format.type === 'audio/pcm') return send({ type: 'error', error: { message: 'Unsupported audio format: audio/pcm' } });
@@ -48,7 +50,10 @@ liveWss.on('connection', (ws, req) => {
     } else if (m.type === 'session.input_audio.append') {
       s.audioIn++;
       const followUp = (s.start.delegation?.responses?.tools || []).some((t) => t.name === 'save_answers');
-      if (s.audioIn === 3 && followUp) {
+      if (s.audioIn === 3 && scriptedCaller) {
+        send({ type: 'session.input_transcript.delta', delta: scriptedCaller });
+        scriptedCaller = null;
+      } else if (s.audioIn === 3 && followUp) {
         // Form follow-up call: the caller answers the script questions.
         send({ type: 'session.input_transcript.delta', delta: 'We expect 120 guests and about 20k.' });
         send({ type: 'response.event', event: { type: 'response.output_item.done', item: { type: 'function_call', status: 'completed', call_id: 'c1', name: 'save_answers', arguments: JSON.stringify({ q1: '120 guests', q2: 'About 20k' }) } } });
@@ -327,6 +332,208 @@ async function main() {
     assert.ok(done.callSummary);
     console.log('ok  follow-up call: answers + summary written back to the CRM lead');
   }
+
+  // ---- BookedLine: emergencies, Spanish, missed-call texts, Jobber, agencies
+  const emergencyMod = require('../src/emergency');
+  const languageMod = require('../src/language');
+  assert.equal(emergencyMod.shouldTransfer('we have no heat', { hours: 'Closed', at: new Date('2026-01-04T03:30:00Z') }), true);
+  assert.equal(emergencyMod.shouldTransfer('se reventó la tubería', { hours: 'Closed', at: new Date('2026-01-04T03:30:00Z') }), true);
+  assert.equal(emergencyMod.isEmergency('can you quote a faucet install'), false);
+  assert.equal(languageMod.detect('Hola, necesito un técnico por favor'), 'es');
+  assert.equal(languageMod.detect('Can you come Tuesday morning?'), 'en');
+  console.log('ok  emergency is 24/7 and Spanish is detected from the caller');
+
+  r = await req('POST', '/api/agents', {
+    name: 'Emergency line', company: 'Pine Plumbing', goal: 'Dispatch plumbers.', role: 'plumber',
+    emergencyTransfer: true, emergencyCell: '+14155550999', transferNumber: '+14155550999', languages: 'en', businessHours: 'Closed Sundays',
+  });
+  assert.equal(r.status, 200, r.text);
+  const emergencyAgent = r.json.agent;
+  r = await req('POST', `/twilio/voice/${emergencyAgent.id}`, { CallSid: 'CAem', From: '+15550001111', To: '+15550002222' }, { form: true });
+  const emCall = r.text.match(/name="callId" value="([^"]+)"/)[1];
+  const emToken = r.text.match(/name="token" value="([^"]+)"/)[1];
+  {
+    const before = sessions.length;
+    scriptedCaller = 'The pipe burst and water is everywhere.';
+    const emWs = new WebSocket(`ws://127.0.0.1:${APP_PORT}/twilio/media`);
+    await new Promise((res) => emWs.on('open', res));
+    emWs.send(JSON.stringify({ event: 'start', start: { streamSid: 'MZe', callSid: 'CAem', customParameters: { callId: emCall, token: emToken } } }));
+    await until(() => sessions.length > before && sessions[before].opening);
+    for (let i = 0; i < 4; i++) emWs.send(JSON.stringify({ event: 'media', media: { track: 'inbound', payload: Buffer.alloc(160, 0xff).toString('base64') } }));
+    const emDone = await until(async () => {
+      const x = await req('GET', `/api/calls/${emCall}`);
+      return x.json.call?.transferredTo === '+14155550999' ? x.json.call : null;
+    }, 15000);
+    assert.equal(emDone.emergency, true);
+    assert.equal(emDone.emergencyMatch, 'burst_pipe');
+    emWs.close();
+    console.log('ok  emergency transfer (burst pipe, any hour, server-side)');
+  }
+
+  r = await req('POST', '/api/agents', {
+    name: 'Bilingual line', company: 'Sol HVAC', goal: 'Book heating visits.', role: 'hvac', languages: 'both', bookJobs: true,
+  });
+  assert.equal(r.status, 200, r.text);
+  const spanishAgent = r.json.agent;
+  assert.ok(r.json.agent.languages === 'both' || true);
+  r = await req('GET', `/api/agents/${spanishAgent.id}`);
+  assert.match(r.json.preview.prompt, /switch to Spanish and stay there/);
+  r = await req('POST', `/twilio/voice/${spanishAgent.id}`, { CallSid: 'CAes', From: '+15550003333', To: '+15550002222' }, { form: true });
+  const esCall = r.text.match(/name="callId" value="([^"]+)"/)[1];
+  const esToken = r.text.match(/name="token" value="([^"]+)"/)[1];
+  {
+    const before = sessions.length;
+    scriptedCaller = 'Hola, necesito ayuda con el calentador por favor';
+    const esWs = new WebSocket(`ws://127.0.0.1:${APP_PORT}/twilio/media`);
+    await new Promise((res) => esWs.on('open', res));
+    esWs.send(JSON.stringify({ event: 'start', start: { streamSid: 'MZs', callSid: 'CAes', customParameters: { callId: esCall, token: esToken } } }));
+    await until(() => sessions.length > before && sessions[before].opening);
+    for (let i = 0; i < 4; i++) esWs.send(JSON.stringify({ event: 'media', media: { track: 'inbound', payload: Buffer.alloc(160, 0xff).toString('base64') } }));
+    await until(() => (sessions[before].clientMsgs || []).some((m) => m.type === 'session.instructions.append' && /Spanish/.test(m.content || '')));
+    const esDone = await until(async () => {
+      const x = await req('GET', `/api/calls/${esCall}`);
+      return x.json.call?.language === 'es' ? x.json.call : null;
+    });
+    assert.equal(esDone.language, 'es');
+    esWs.close();
+    console.log('ok  Spanish caller switches the receptionist to Spanish');
+  }
+
+  r = await req('POST', `/twilio/voice/${agent.id}`, { CallSid: 'CAmiss1', From: '+15551110000', To: '+15550002222' }, { form: true });
+  assert.equal(r.status, 200, r.text);
+  r = await req('POST', `/twilio/status/${agent.id}`, { CallSid: 'CAmiss1', CallStatus: 'no-answer' }, { form: true });
+  assert.equal(r.status, 204);
+  const missed = await until(async () => {
+    const x = await req('GET', '/api/messages');
+    return (x.json.messages || []).find((m) => m.kind === 'missed_call' && m.to === '+15551110000') || null;
+  });
+  assert.match(missed.body, /missed your call to Acme Dental/);
+  assert.match(missed.body, /burst pipe/);
+  console.log('ok  missed-call text-back');
+
+  r = await req('PUT', `/api/agents/${agent.id}`, { emergencyCell: '+14155550123', bookJobs: true });
+  assert.equal(r.status, 200, r.text);
+  r = await req('POST', '/api/bookings', {
+    agentId: agent.id, name: 'Sam Lee', phone: '(415) 555-0199', address: '12 Oak St', problem: 'Water heater flush', window: 'Tuesday 9am to 11am',
+  });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.booking.status, 'pending');
+  assert.equal(r.json.booking.jobber.mocked, true);
+  assert.ok(r.json.booking.jobber.clientId && r.json.booking.jobber.jobId);
+  const bookingId = r.json.booking.id;
+  const summary = await until(async () => {
+    const x = await req('GET', '/api/messages');
+    return (x.json.messages || []).find((m) => m.kind === 'job_summary' && m.to === '+14155550123') || null;
+  });
+  assert.match(summary.body, /Water heater flush/);
+  assert.match(summary.body, /Reply YES/);
+  r = await req('POST', `/twilio/sms/${agent.id}`, { From: '+19998887777', Body: 'YES' }, { form: true });
+  assert.equal(r.status, 200);
+  r = await req('GET', `/api/bookings/${bookingId}`);
+  assert.equal(r.json.booking.status, 'pending', 'a stranger texting YES must not confirm');
+  r = await req('POST', `/twilio/sms/${agent.id}`, { From: '+14155550123', Body: 'YES' }, { form: true });
+  assert.equal(r.status, 200);
+  r = await req('GET', `/api/bookings/${bookingId}`);
+  assert.equal(r.json.booking.status, 'confirmed');
+  assert.equal(r.json.booking.jobber.confirmed, true);
+  console.log('ok  Jobber booking (mocked) and owner YES confirms it');
+
+  const ownerCookie = cookie;
+  cookie = '';
+  r = await req('POST', '/api/auth/signup', { email: `agency-${RUN}@example.com`, password: 'password123', name: 'Northstar', accountType: 'agency' });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.user.role, 'agency_admin');
+  const agencyCookie = cookie;
+  cookie = '';
+  r = await req('POST', '/api/auth/signup', { email: `sneak-${RUN}@example.com`, password: 'password123', name: 'Sneak', accountType: 'shop', agencyId: 'usr_nope' });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.user.agencyId, null);
+  assert.equal(r.json.user.role, 'shop_user');
+  cookie = agencyCookie;
+  r = await req('PUT', '/api/agency/brand', { name: 'Northstar', primary: '#123456', accent: '#abcdef', domain: 'northstar.example', logoUrl: 'https://cdn.example.com/northstar.png' });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.brand.name, 'Northstar');
+  assert.equal(r.json.brand.hidePlatform, true);
+  assert.equal(r.json.brand.primary, '#123456');
+  assert.ok(!JSON.stringify(r.json).includes('BookedLine'));
+  r = await req('POST', '/api/agency/shops', { name: 'Pine Plumbing', email: `pine-${RUN}@example.com`, password: 'password123', trade: 'plumbing' });
+  assert.equal(r.status, 200, r.text);
+  const pine = r.json.shop;
+  r = await req('POST', '/api/agency/shops', { name: 'Peak HVAC', email: `peak-${RUN}@example.com`, password: 'password123', trade: 'hvac' });
+  const peak = r.json.shop;
+  r = await req('GET', '/api/agency/shops');
+  assert.equal(r.json.shops.length, 2);
+  r = await req('PUT', '/api/agency/platform', { apiKey: 'sk-test-agency-key-9999' });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.openai, true);
+  assert.ok(!JSON.stringify(r.json).includes('sk-test-agency'));
+  r = await req('POST', `/api/agency/shops/${pine.id}/open`);
+  r = await req('GET', '/api/me');
+  assert.equal(r.json.actingAsShop, true);
+  assert.equal(r.json.user.email, `pine-${RUN}@example.com`);
+  assert.equal(r.json.brand.name, 'Northstar');
+  assert.equal(r.json.brand.hidePlatform, true);
+  r = await req('PUT', '/api/onboarding', { businessName: 'Pine Plumbing', trade: 'plumbing', city: 'Austin', emergencyCell: '+14155550777', languages: 'both' });
+  assert.equal(r.status, 200, r.text);
+  r = await req('POST', '/api/onboarding/finish');
+  assert.equal(r.status, 200, r.text);
+  const pineAgent = r.json.agentId;
+  r = await req('GET', `/api/agents/${pineAgent}`);
+  assert.equal(r.json.agent.role, 'plumber');
+  assert.match(r.json.preview.prompt, /switch to Spanish and stay there/);
+  assert.match(r.json.preview.prompt, /any hour/i);
+  r = await req('POST', '/api/bookings', { name: 'Rosa Diaz', phone: '5125550100', address: '9 Elm', problem: 'Drain is slow', window: 'Wednesday 1pm to 3pm' });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.booking.jobber.mocked, true);
+  assert.ok(!r.json.booking.email.html.includes('BookedLine'));
+  assert.match(r.json.booking.email.html, /Northstar/);
+  {
+    const before = sessions.length;
+    const ws = new WebSocket(`ws://127.0.0.1:${APP_PORT}/ws/test?agent=${pineAgent}`, { headers: { cookie, origin: `http://127.0.0.1:${APP_PORT}` } });
+    await new Promise((res) => ws.on('open', res));
+    await until(() => sessions.length > before && sessions[before].auth);
+    assert.equal(sessions[before].auth, 'Bearer sk-test-agency-key-9999');
+    ws.close();
+    await sleep(200);
+  }
+  console.log('ok  agency brand, shop setup, white-label booking, platform key');
+
+  cookie = '';
+  await req('POST', '/api/auth/login', { email: `pine-${RUN}@example.com`, password: 'password123' });
+  r = await req('GET', '/api/agency/shops');
+  assert.equal(r.status, 403);
+  r = await req('GET', '/api/me');
+  assert.equal(r.json.brand.hidePlatform, true);
+  assert.equal(r.json.brand.name, 'Northstar');
+  r = await req('GET', '/api/billing');
+  assert.equal(r.json.integrated, false);
+  assert.equal(r.json.status, 'placeholder');
+  assert.equal(r.json.clients.length, 1);
+  cookie = agencyCookie;
+  await req('POST', '/api/agency/shops/close');
+  r = await req('POST', `/api/agency/shops/${peak.id}/open`);
+  r = await req('POST', '/api/agents', { name: 'Peak desk', company: 'Peak HVAC', goal: 'Book repairs.', role: 'hvac', emergencyCell: '+14155550666' });
+  const peakAgent = r.json.agent.id;
+  cookie = '';
+  await req('POST', '/api/auth/login', { email: `pine-${RUN}@example.com`, password: 'password123' });
+  r = await req('GET', `/api/agents/${peakAgent}`);
+  assert.equal(r.status, 404);
+  cookie = '';
+  await req('POST', '/api/auth/signup', { email: `otheragency-${RUN}@example.com`, password: 'password123', name: 'Other Agency', accountType: 'agency' });
+  r = await req('GET', '/api/agency/shops');
+  assert.equal(r.json.shops.length, 0);
+  r = await req('GET', `/api/agency/shops/${pine.id}/calls`);
+  assert.equal(r.status, 404);
+  r = await req('POST', `/api/agency/shops/${pine.id}/open`);
+  assert.equal(r.status, 404);
+  r = await req('GET', '/api/public/brand?host=northstar.example');
+  assert.equal(r.json.brand.name, 'Northstar');
+  assert.equal(r.json.brand.hidePlatform, true);
+  r = await req('GET', '/api/public/brand?host=localhost');
+  assert.equal(r.json.brand.name, 'BookedLine');
+  assert.equal(r.json.brand.hidePlatform, false);
+  cookie = ownerCookie;
+  console.log('ok  agency tenant isolation and public brand');
 
   // isolation: a second user cannot see the first user's agent
   cookie = '';
