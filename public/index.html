@@ -36,21 +36,48 @@
 
   <a class="skip" href="#main">Skip to content</a>
 
+  <div class="announce">
+    <p>Spanish-speaking callers are now answered in Spanish, with no menu to press. <a href="#demo" data-scene="2">Hear a Spanish call</a></p>
+  </div>
   <header class="nav" id="nav">
     <div class="wrap">
       <a class="logo" href="/" aria-label="BookedLine home">
         <img src="/logo.svg" alt="" width="34" height="34"><span class="wm">Booked<em>Line</em></span>
       </a>
       <nav class="nav-links" aria-label="Site">
+        <div class="dd">
+          <button type="button" class="l" aria-expanded="false" aria-controls="ddProduct">Product <svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+          <div class="dd-menu" id="ddProduct">
+            <a href="#features"><span class="di ic-r"><svg><use href="#i-bolt"/></svg></span><span><b>Emergency transfer</b><small>Burst pipes and no-heat calls ring your cell</small></span></a>
+            <a href="#features"><span class="di ic-g"><svg><use href="#i-cal"/></svg></span><span><b>Jobber booking</b><small>Routine jobs are booked in the window the caller picks</small></span></a>
+            <a href="#features"><span class="di ic-o"><svg><use href="#i-globe"/></svg></span><span><b>Spanish calls</b><small>Answers in the caller's language automatically</small></span></a>
+            <a href="#features"><span class="di ic-b"><svg><use href="#i-msg"/></svg></span><span><b>Texts &amp; text-back</b><small>YES to confirm, missed-call follow-up</small></span></a>
+          </div>
+        </div>
+        <div class="dd">
+          <button type="button" class="l" aria-expanded="false" aria-controls="ddSolutions">Solutions <svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+          <div class="dd-menu narrow" id="ddSolutions">
+            <a href="#how"><span class="di ic-o"><svg><use href="#i-home"/></svg></span><span><b>Plumbing &amp; HVAC shops</b><small>Answer every call without hiring</small></span></a>
+            <a href="#agencies"><span class="di ic-b"><svg><use href="#i-layers"/></svg></span><span><b>Marketing agencies</b><small>Resell it under your own brand</small></span></a>
+          </div>
+        </div>
         <a class="l" href="#how">How it works</a>
-        <a class="l" href="#features">Features</a>
-        <a class="l" href="#agencies">Agencies</a>
         <a class="l" href="#pricing">Pricing</a>
+        <a class="l" href="#faq">FAQ</a>
       </nav>
       <div class="nav-cta">
-        <a class="b b-ghost" href="/login">Log in</a>
-        <a class="b b-dark" href="/login?mode=signup&amp;type=shop">Get started</a>
+        <a class="b b-sm b-soft" href="/login">Log in</a>
+        <a class="b b-sm b-dark" href="/login?mode=signup&amp;type=shop">Get started</a>
+        <button type="button" class="burger" id="burger" aria-label="Open menu" aria-expanded="false" aria-controls="mnav"><span></span><span></span></button>
       </div>
+    </div>
+    <div class="mnav" id="mnav" hidden>
+      <a href="#features">Product</a>
+      <a href="#how">How it works</a>
+      <a href="#agencies">For agencies</a>
+      <a href="#pricing">Pricing</a>
+      <a href="#faq">FAQ</a>
+      <div class="mnav-cta"><a class="b b-soft" href="/login">Log in</a><a class="b b-dark" href="/login?mode=signup&amp;type=shop">Get started</a></div>
     </div>
   </header>
 
@@ -59,7 +86,6 @@
     <section class="hero">
       <div class="wrap hero-grid">
         <div>
-          <span class="eyebrow"><span class="live"><span class="pulse"></span>Live 24/7</span> AI receptionist for plumbing &amp; HVAC</span>
           <h1>Every call answered.<br>Every job <span class="hl">booked.<svg viewBox="0 0 200 20" preserveAspectRatio="none" aria-hidden="true"><path d="M3 15C50 5 140 3 197 11" fill="none" stroke="#dc790a" stroke-width="5" stroke-linecap="round" opacity=".35"/></svg></span></h1>
           <p class="lede">You're under a sink. The phone rings. With BookedLine it still gets answered on the first ring. Burst pipes go straight to your cell, routine work goes into Jobber, and Spanish-speaking callers hear Spanish.</p>
           <div class="hero-actions">
@@ -74,10 +100,15 @@
         </div>
 
         <div class="demo" id="demo">
-          <div class="demo-tabs" role="tablist" aria-label="Example calls">
-            <button role="tab" aria-selected="true" data-s="0"><span class="dt" style="background:#12a150"></span>Routine job</button>
-            <button role="tab" aria-selected="false" data-s="1"><span class="dt" style="background:#e5383b"></span>2 a.m. emergency</button>
-            <button role="tab" aria-selected="false" data-s="2"><span class="dt" style="background:#2563eb"></span>En español</button>
+          <div class="demo-ctl">
+            <label class="sel"><span class="vh">Example call</span>
+              <select id="scenePick">
+                <option value="0">Routine job · water heater</option>
+                <option value="1">2 a.m. emergency · burst pipe</option>
+                <option value="2">Spanish caller · no heat</option>
+              </select>
+            </label>
+            <button type="button" class="b b-dark" id="sceneGo"><svg><use href="#i-play"/></svg>Play call</button>
           </div>
           <div class="phone" aria-label="Animated example of a phone call handled by BookedLine">
             <div class="screen">
@@ -382,7 +413,7 @@
     </section>
 
     <!-- FAQ -->
-    <section class="sec" style="padding-top:0">
+    <section class="sec" id="faq" style="padding-top:0">
       <div class="wrap faq-grid">
         <div class="rv">
           <p class="tag">FAQ</p>

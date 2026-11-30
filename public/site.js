@@ -9,6 +9,31 @@
   var onScroll = function () { nav.classList.toggle('scrolled', window.scrollY > 8); };
   window.addEventListener('scroll', onScroll, { passive: true }); onScroll();
 
+  // Nav dropdowns: open on hover (desktop) or click/keyboard; close on outside click or Escape
+  var dds = document.querySelectorAll('.dd');
+  function closeAll(except) {
+    dds.forEach(function (d) { if (d !== except) { d.classList.remove('open'); d.querySelector('button').setAttribute('aria-expanded', 'false'); } });
+  }
+  dds.forEach(function (d) {
+    var btn = d.querySelector('button');
+    var set = function (on) { closeAll(d); d.classList.toggle('open', on); btn.setAttribute('aria-expanded', on ? 'true' : 'false'); };
+    btn.addEventListener('click', function () { set(!d.classList.contains('open')); });
+    d.addEventListener('mouseenter', function () { if (window.matchMedia('(hover: hover)').matches) set(true); });
+    d.addEventListener('mouseleave', function () { if (window.matchMedia('(hover: hover)').matches) set(false); });
+    d.querySelectorAll('.dd-menu a').forEach(function (a) { a.addEventListener('click', function () { set(false); }); });
+  });
+  document.addEventListener('click', function (e) { if (!e.target.closest('.dd')) closeAll(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeAll(); setMenu(false); } });
+
+  // Mobile menu
+  var burger = $('burger'), mnav = $('mnav');
+  function setMenu(on) {
+    mnav.hidden = !on; burger.setAttribute('aria-expanded', on ? 'true' : 'false');
+    burger.setAttribute('aria-label', on ? 'Close menu' : 'Open menu'); nav.classList.toggle('menu-open', on);
+  }
+  burger.addEventListener('click', function () { setMenu(mnav.hidden); });
+  mnav.querySelectorAll('a').forEach(function (a) { a.addEventListener('click', function () { setMenu(false); }); });
+
   // Reveal on scroll
   var rv = document.querySelectorAll('.rv');
   if ('IntersectionObserver' in window && !reduce) {
@@ -67,7 +92,6 @@
   ];
 
   var feed = $('feed'), wave = $('wave'), toast = $('toast');
-  var tabs = document.querySelectorAll('.demo-tabs button');
   var run = 0, scene = 0, timer = null, clock = null, secs = 0, auto = true;
 
   function wait(ms) { return new Promise(function (r) { timer = setTimeout(r, reduce ? 0 : ms); }); }
@@ -83,7 +107,7 @@
     var my = ++run;
     scene = i;
     clearTimeout(timer); clearInterval(clock);
-    tabs.forEach(function (b, k) { b.setAttribute('aria-selected', k === i ? 'true' : 'false'); });
+    pick.value = String(i);
     feed.innerHTML = ''; toast.classList.remove('show');
     $('callWho').textContent = SCENES[i].who;
     secs = 0; $('callTime').textContent = '00:00';
@@ -121,8 +145,11 @@
     if (auto && my === run) play((i + 1) % SCENES.length);
   }
 
-  tabs.forEach(function (b) {
-    b.addEventListener('click', function () { auto = false; play(+b.dataset.s); });
+  var pick = $('scenePick');
+  pick.addEventListener('change', function () { auto = false; play(+pick.value); });
+  $('sceneGo').addEventListener('click', function () { auto = false; play(+pick.value); });
+  document.querySelectorAll('[data-scene]').forEach(function (a) {
+    a.addEventListener('click', function () { auto = false; play(+a.dataset.scene); });
   });
   // Start when the phone is visible
   var started = false;
