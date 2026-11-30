@@ -73,7 +73,7 @@ async function postWebhook(url, payload) {
       method: 'POST',
       redirect: 'manual',
       signal: ctrl.signal,
-      headers: { 'content-type': 'application/json', 'user-agent': 'voice-agent-factory/1.0' },
+      headers: { 'content-type': 'application/json', 'user-agent': 'bookedline/1.0' },
       body: JSON.stringify(payload),
     });
     // Apps Script and similar answer with a redirect after accepting the POST.
@@ -102,6 +102,8 @@ function webhookPayload(call, agent) {
     captured: d.captured,
     analysis: d.analysis,
     transcript: d.transcript,
+    emergency: d.emergency || null,
+    booking: d.booking ? { status: d.booking.status, requestId: d.booking.requestId || '', jobId: d.booking.jobId || '', window: d.booking.window || '' } : null,
   };
 }
 

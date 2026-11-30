@@ -113,6 +113,24 @@ function fileStore(file) {
       if (!cur || cur.data?.finalizedAt) return null;
       return this.patchCallData(id, { finalizedAt: at });
     },
+    // Sets a top-level flag only if it is absent, so a webhook retry cannot send a second text.
+    async claimCallFlag(id, flag, value) {
+      if (!/^[A-Za-z][A-Za-z0-9_]{0,40}$/.test(flag)) throw new Error('bad flag');
+      const cur = db.calls[id];
+      if (!cur || Object.prototype.hasOwnProperty.call(cur.data || {}, flag)) return null;
+      return this.patchCallData(id, { [flag]: value });
+    },
+    async claimBookingConfirm(id) {
+      const cur = db.calls[id];
+      if (!cur || cur.data?.booking?.status !== 'pending_owner') return null;
+      return this.patchCallData(id, { booking: { ...cur.data.booking, status: 'confirming' } });
+    },
+    async latestBookingCall(agentId) {
+      const row = Object.values(db.calls)
+        .filter((c) => c.agent_id === agentId && c.data?.booking)
+        .sort(byNewest)[0];
+      return copy(row) || null;
+    },
     // forms
     async listForms(userId) {
       return Object.values(db.forms).filter((f) => f.user_id === userId).map(copy).sort(byNewest);
@@ -278,6 +296,25 @@ function pgStore(url) {
          WHERE id = $1 AND NOT (data ? 'finalizedAt') RETURNING *`,
         [id, at],
       );
+    },
+    async claimCallFlag(id, flag, value) {
+      if (!/^[A-Za-z][A-Za-z0-9_]{0,40}$/.test(flag)) throw new Error('bad flag');
+      return one(
+        `UPDATE calls SET data = data || jsonb_build_object($2::text, $3::text), updated_at = now()
+         WHERE id = $1 AND NOT (data ? $2) RETURNING *`,
+        [id, flag, String(value)],
+      );
+    },
+    async claimBookingConfirm(id) {
+      return one(
+        `UPDATE calls SET data = jsonb_set(data, '{booking,status}', '"confirming"'), updated_at = now()
+         WHERE id = $1 AND data->'booking'->>'status' = 'pending_owner'
+         RETURNING *`,
+        [id],
+      );
+    },
+    async latestBookingCall(agentId) {
+      return one(`SELECT * FROM calls WHERE agent_id = $1 AND data ? 'booking' ORDER BY created_at DESC LIMIT 1`, [agentId]);
     },
     // forms
     async listForms(userId) {

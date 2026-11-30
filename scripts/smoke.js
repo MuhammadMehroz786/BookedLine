@@ -20,6 +20,9 @@ Object.assign(process.env, {
   OPENAI_API_KEY: 'sk-test',
   OPENAI_LIVE_URL: `ws://127.0.0.1:${LIVE_PORT}`,
   TWILIO_SKIP_SIGNATURE: '1',
+  TWILIO_MOCK: '1',
+  JOBBER_MOCK: '1',
+  MISSED_TEXT_DELAY_MS: '200',
   PUBLIC_BASE_URL: `http://127.0.0.1:${APP_PORT}`,
   PORT: String(APP_PORT),
 });
@@ -29,17 +32,24 @@ const RUN = Date.now().toString(36);
 // ---- mock GPT-Live: greets, echoes a transcript, calls save_details then end_call.
 const sessions = [];
 let rejectPcm = false;
+// Trade-desk calls (book_job tool) are scripted in order: emergency words, tool-only emergency, Spanish, routine booking.
+const TRADE_SCENES = ['emergency', 'situation', 'spanish', 'booking'];
+let tradeSessions = 0;
 const liveWss = new WebSocketServer({ port: LIVE_PORT });
 liveWss.on('connection', (ws, req) => {
-  const s = { auth: req.headers.authorization, start: null, audioIn: 0, toolOutputs: [] };
+  const s = { auth: req.headers.authorization, start: null, audioIn: 0, toolOutputs: [], appended: [], scene: '' };
   sessions.push(s);
   const send = (m) => ws.send(JSON.stringify(m));
   ws.on('message', (raw) => {
     const m = JSON.parse(raw);
     if (m.type === 'session.start') {
       s.start = m.session;
+      const names = (m.session.delegation?.responses?.tools || []).map((t) => t.name);
+      if (names.includes('book_job')) s.scene = TRADE_SCENES[tradeSessions++] || 'booking';
       if (rejectPcm && m.session.audio.format.type === 'audio/pcm') return send({ type: 'error', error: { message: 'Unsupported audio format: audio/pcm' } });
       send({ type: 'session.started', session: { id: 'sess_1' } });
+    } else if (m.type === 'session.instructions.append') {
+      s.appended.push(m.content);
     } else if (m.type === 'session.commentary.append') {
       s.opening = m.content;
       send({ type: 'session.output_transcript.delta', delta: 'Hello, ' });
@@ -47,6 +57,28 @@ liveWss.on('connection', (ws, req) => {
       send({ type: 'session.output_audio.delta', delta: Buffer.alloc(800, 0xff).toString('base64') });
     } else if (m.type === 'session.input_audio.append') {
       s.audioIn++;
+      if (s.scene === 'emergency') {
+        if (s.audioIn === 1) send({ type: 'session.input_transcript.delta', delta: 'My pipe burst and there is no heat, water is everywhere.' });
+        return;
+      }
+      if (s.scene === 'situation') {
+        if (s.audioIn === 1) {
+          send({ type: 'session.input_transcript.delta', delta: 'Hello, I need someone to take a look.' });
+          send({ type: 'response.event', event: { type: 'response.output_item.done', item: { type: 'function_call', status: 'completed', call_id: 'c1', name: 'report_situation', arguments: JSON.stringify({ category: 'no_heat', detail: 'the heat is out' }) } } });
+        }
+        return;
+      }
+      if (s.scene === 'spanish') {
+        if (s.audioIn === 1) send({ type: 'session.input_transcript.delta', delta: 'Hola, necesito un plomero para una llave que gotea.' });
+        return;
+      }
+      if (s.scene === 'booking') {
+        if (s.audioIn === 3) {
+          send({ type: 'session.input_transcript.delta', delta: 'This is Ana Ruiz. The kitchen faucet drips. Tuesday morning between 8 and 10 works.' });
+          send({ type: 'response.event', event: { type: 'response.output_item.done', item: { type: 'function_call', status: 'completed', call_id: 'c1', name: 'book_job', arguments: JSON.stringify({ name: 'Ana Ruiz', phone: '+14155550199', address: '12 Oak St, Austin, TX 78701', problem: 'Kitchen faucet drips', window: 'Tuesday 8am to 10am' }) } } });
+        }
+        return;
+      }
       const followUp = (s.start.delegation?.responses?.tools || []).some((t) => t.name === 'save_answers');
       if (s.audioIn === 3 && followUp) {
         // Form follow-up call: the caller answers the script questions.
@@ -58,7 +90,8 @@ liveWss.on('connection', (ws, req) => {
       }
     } else if (m.type === 'response.item.create') {
       s.toolOutputs.push(JSON.parse(m.item.output));
-      if (s.toolOutputs.length === 1) {
+      // Emergency scenes are ended by the server transfer, not by end_call, so the test can see that path on its own.
+      if (s.toolOutputs.length === 1 && s.scene !== 'situation' && s.scene !== 'emergency') {
         send({ type: 'session.output_transcript.delta', delta: 'Thanks Sam, goodbye!' });
         send({ type: 'response.event', event: { type: 'response.output_item.done', item: { type: 'function_call', status: 'completed', call_id: 'c2', name: 'end_call', arguments: '{"reason":"done"}' } } });
       }
@@ -326,6 +359,171 @@ async function main() {
     assert.equal(done.callAnswers[0].question, 'How many guests?');
     assert.ok(done.callSummary);
     console.log('ok  follow-up call: answers + summary written back to the CRM lead');
+  }
+
+  // ---- BookedLine: emergencies, Spanish, missed-call texts, Jobber booking
+  {
+    const emergency = require('../src/emergency');
+    const smsMod = require('../src/sms');
+    const jobber = require('../src/jobber');
+    const twilioMod = require('../src/twilio');
+    assert.equal(emergency.classify('no heat')?.id, 'no_heat');
+    assert.equal(emergency.classify('se reventó la tubería')?.id, 'burst_pipe');
+    assert.equal(emergency.classify('no hay calefacción')?.id, 'no_heat');
+    assert.equal(emergency.classify('the kitchen faucet drips'), null);
+    assert.equal(smsMod.isYes('YES'), true);
+    assert.equal(smsMod.isYes('sí'), true);
+    assert.equal(smsMod.isYes('yes please'), false);
+    assert.equal(smsMod.missedKind('no-answer', { data: { direction: 'inbound', from: '+1555' } }), 'no-answer');
+    assert.equal(smsMod.missedKind('canceled', { data: { direction: 'inbound', from: '+1555' } }), 'abandoned');
+    assert.equal(smsMod.missedKind('busy', { data: { direction: 'outbound', from: '+1555' } }), null);
+    assert.equal(smsMod.missedKind('no-answer', { data: { direction: 'inbound', from: '+1555', startedAt: 'x' } }), null);
+    assert.equal(smsMod.missedKind('completed', { data: { direction: 'inbound', from: '+1555' } }), 'abandoned');
+    assert.equal(smsMod.missedKind('completed', { data: { direction: 'inbound', from: '+1555', startedAt: 'x' } }), null);
+    const addr = jobber.parseAddress('12 Oak St, Austin, TX 78701');
+    assert.equal(addr.city, 'Austin');
+    assert.equal(addr.province, 'TX');
+    assert.equal(addr.postalCode, '78701');
+    r = await req('GET', '/api/me');
+    assert.ok(r.json.roles.some((role) => role.id === 'hvac' && role.language === 'English and Spanish'));
+    assert.ok(r.json.roles.some((role) => role.id === 'plumber'));
+    console.log('ok  emergency categories, Spanish phrases, HVAC preset');
+
+    const connect = await fetch(`http://127.0.0.1:${APP_PORT}/api/jobber/connect`, { headers: { cookie }, redirect: 'manual' });
+    assert.equal(connect.status, 302);
+    r = await req('GET', '/api/settings');
+    assert.equal(r.json.jobber.connected, true);
+    assert.equal(r.json.jobber.accountName, 'Mock Jobber');
+    console.log('ok  Jobber mock connect');
+
+    r = await req('POST', '/api/agents', {
+      name: 'Shop line', company: 'Northside Plumbing', role: 'plumber', language: 'English and Spanish',
+      goal: 'Book routine visits and transfer emergencies.', transferNumber: '+14155550900',
+    });
+    assert.equal(r.status, 200, r.text);
+    const shop = r.json.agent;
+    r = await req('GET', `/api/agents/${shop.id}`);
+    assert.ok(r.json.preview.tools.includes('report_situation') && r.json.preview.tools.includes('book_job'));
+    assert.match(r.json.preview.prompt, /English and Spanish/);
+    assert.match(r.json.preview.prompt, /any hour/);
+    const owner = '+14155550900';
+    const shopNumber = '+15551230000';
+
+    async function tradeCall(sid, from) {
+      const voice = await req('POST', `/twilio/voice/${shop.id}`, { CallSid: sid, From: from, To: shopNumber }, { form: true });
+      assert.equal(voice.status, 200, voice.text);
+      const callId = voice.text.match(/name="callId" value="([^"]+)"/)[1];
+      const token = voice.text.match(/name="token" value="([^"]+)"/)[1];
+      const before = sessions.length;
+      const ws = new WebSocket(`ws://127.0.0.1:${APP_PORT}/twilio/media`);
+      await new Promise((res) => ws.on('open', res));
+      ws.send(JSON.stringify({ event: 'start', start: { streamSid: 'MZ' + sid, callSid: sid, customParameters: { callId, token } } }));
+      const session = await until(() => (sessions.length > before && sessions[before].opening ? sessions[before] : null));
+      for (let i = 0; i < 4; i++) ws.send(JSON.stringify({ event: 'media', media: { track: 'inbound', payload: Buffer.alloc(160, 0xff).toString('base64') } }));
+      return { ws, callId, session };
+    }
+
+    const transfersBefore = twilioMod.mockLog.filter((m) => m.type === 'transfer').length;
+    const burst = await tradeCall('CAburst', '+15550004444');
+    assert.equal(burst.session.scene, 'emergency');
+    const burstCall = await until(async () => {
+      const x = await req('GET', `/api/calls/${burst.callId}`);
+      return x.json.call.endedReason === 'transferred' ? x.json.call : null;
+    }, 20000);
+    assert.equal(burstCall.emergency.category, 'burst_pipe');
+    assert.equal(burstCall.emergency.via, 'transcript');
+    assert.equal(burstCall.transferredTo, owner);
+    assert.equal(twilioMod.mockLog.filter((m) => m.type === 'transfer').length, transfersBefore + 1);
+    assert.match(twilioMod.mockLog.filter((m) => m.type === 'transfer').at(-1).say, /on-call technician/);
+    burst.ws.close();
+    console.log('ok  emergency transcript always live-transfers (no model tool)');
+
+    const heat = await tradeCall('CAheat', '+15550005555');
+    assert.equal(heat.session.scene, 'situation');
+    await until(() => heat.session.toolOutputs.length >= 1);
+    assert.equal(heat.session.toolOutputs[0].emergency, true);
+    assert.equal(heat.session.toolOutputs[0].category, 'no_heat');
+    const heatCall = await until(async () => {
+      const x = await req('GET', `/api/calls/${heat.callId}`);
+      return x.json.call.endedReason === 'transferred' ? x.json.call : null;
+    }, 20000);
+    assert.equal(heatCall.emergency.via, 'tool');
+    assert.equal(heatCall.emergency.category, 'no_heat');
+    assert.equal(twilioMod.mockLog.filter((m) => m.type === 'transfer').length, transfersBefore + 2);
+    heat.ws.close();
+    console.log('ok  report_situation no_heat transfers even without emergency words');
+
+    const spanish = await tradeCall('CAes', '+15550006666');
+    assert.equal(spanish.session.scene, 'spanish');
+    await until(() => spanish.session.appended.some((line) => /Speak only Spanish/.test(line)));
+    const spanishCall = await until(async () => {
+      const x = await req('GET', `/api/calls/${spanish.callId}`);
+      return x.json.call.language === 'es' ? x.json.call : null;
+    });
+    assert.notEqual(spanishCall.endedReason, 'transferred');
+    assert.equal(twilioMod.mockLog.filter((m) => m.type === 'transfer').length, transfersBefore + 2);
+    spanish.ws.close();
+    console.log('ok  Spanish caller switches the call to Spanish');
+
+    const booked = await tradeCall('CAbook', '+14155550199');
+    assert.equal(booked.session.scene, 'booking');
+    await until(() => booked.session.toolOutputs.some((o) => o.ok === true && /Jobber/.test(o.note || '')));
+    const pending = await until(async () => {
+      const x = await req('GET', `/api/calls/${booked.callId}`);
+      return x.json.call.booking?.status === 'pending_owner' ? x.json.call : null;
+    }, 20000);
+    assert.ok(pending.booking.clientId);
+    assert.ok(pending.booking.requestId);
+    assert.equal(pending.booking.createdClient, true);
+    const ownerText = smsMod.outbox.find((m) => m.to === owner && /Reply YES/.test(m.body));
+    assert.ok(ownerText, 'owner job SMS missing');
+    assert.match(ownerText.body, /Ana Ruiz/);
+    assert.match(ownerText.body, /Tuesday 8am to 10am/);
+    const customerYes = await req('POST', `/twilio/sms/${shop.id}`, { From: '+14155550199', To: shopNumber, Body: 'YES' }, { form: true });
+    assert.equal(customerYes.status, 200);
+    assert.match(customerYes.text, /follow up/);
+    assert.doesNotMatch(customerYes.text, /Confirmed/);
+    const ownerYes = await req('POST', `/twilio/sms/${shop.id}`, { From: owner, To: shopNumber, Body: 'YES' }, { form: true });
+    assert.equal(ownerYes.status, 200, ownerYes.text);
+    assert.match(ownerYes.text, /Confirmed/);
+    assert.match(ownerYes.text, /Tuesday 8am to 10am/);
+    const confirmed = await until(async () => {
+      const x = await req('GET', `/api/calls/${booked.callId}`);
+      return x.json.call.booking?.status === 'confirmed' ? x.json.call : null;
+    });
+    assert.ok(confirmed.booking.jobId);
+    const againYes = await req('POST', `/twilio/sms/${shop.id}`, { From: owner, To: shopNumber, Body: 'YES' }, { form: true });
+    assert.match(againYes.text, /Already confirmed/);
+    assert.equal(jobber.mockState().jobs.length, 1);
+    assert.ok(jobber.mockState().ops.some((op) => op.op === 'requestCreate'));
+    assert.ok(jobber.mockState().ops.some((op) => op.op === 'jobCreate'));
+    const storeMod = require('../src/store');
+    const shopRow = await storeMod.getAgent(shop.id);
+    const ownerUser = await storeMod.getUser(shopRow.user_id);
+    const again = await jobber.book(ownerUser, { name: 'Ana Ruiz', phone: '+14155550199', address: '12 Oak St, Austin, TX 78701', problem: 'Same faucet', window: 'Wednesday 9am' });
+    assert.equal(again.ok, true);
+    assert.equal(again.createdClient, false);
+    assert.equal(again.clientId, pending.booking.clientId);
+    booked.ws.close();
+    console.log('ok  Jobber request, owner SMS, YES confirms the job, same client is reused');
+
+    const miss1 = await req('POST', `/twilio/voice/${shop.id}`, { CallSid: 'CAmiss1', From: '+15550007777', To: shopNumber }, { form: true });
+    assert.equal(miss1.status, 200);
+    r = await req('POST', `/twilio/status/${shop.id}`, { CallSid: 'CAmiss1', CallStatus: 'no-answer' }, { form: true });
+    assert.equal(r.status, 204);
+    const miss2 = await req('POST', `/twilio/voice/${shop.id}`, { CallSid: 'CAmiss2', From: '+15550008888', To: shopNumber }, { form: true });
+    assert.equal(miss2.status, 200);
+    r = await req('POST', `/twilio/status/${shop.id}`, { CallSid: 'CAmiss2', CallStatus: 'canceled' }, { form: true });
+    assert.equal(r.status, 204);
+    const texts = await until(() => {
+      const rows = smsMod.outbox.filter((m) => /missed your call/i.test(m.body));
+      return rows.length >= 2 ? rows : null;
+    }, 8000);
+    assert.ok(texts.some((m) => m.to === '+15550007777'));
+    assert.ok(texts.some((m) => m.to === '+15550008888'));
+    assert.match(texts[0].body, /Northside Plumbing/);
+    assert.match(texts[0].body, /Lo sentimos/);
+    console.log('ok  missed-call text-back (no-answer and abandoned)');
   }
 
   // isolation: a second user cannot see the first user's agent

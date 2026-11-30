@@ -6,6 +6,7 @@ const llm = require('./llm');
 const { S } = llm;
 const { runScan } = require('./scan-worker'); // scans run off the main thread
 const { str, clip } = require('./util');
+const emergency = require('./emergency');
 
 const VOICES = ['marin', 'cedar', 'alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse'];
 
@@ -71,9 +72,17 @@ const ROLES = {
   // Home services
   plumber: {
     group: 'Home services', label: 'Plumbing dispatcher',
-    desc: 'a plumbing company dispatcher who triages problems, flags emergencies and books plumber visits',
-    goal: 'Find out the plumbing problem and how urgent it is. For burst pipes, flooding, sewage backups or gas smells, treat it as an emergency: give basic safety steps (shut off the main water valve; for gas, leave the property and call the gas company) and flag it for immediate dispatch. Otherwise collect the address and a preferred time window and book a visit.',
+    desc: 'a plumbing company receptionist who triages problems, flags emergencies and books plumber visits',
+    goal: 'Find out the plumbing problem, the service address, and how urgent it is. Emergencies (a burst pipe, flooding, sewage backup, a gas smell, carbon monoxide, or no heat) are transferred live to the owner at any hour: give one short safety line and stop. The server places that transfer. For everything else, collect the address and a preferred time window and book the visit.',
     capture: 'name, phone number, service address, problem description, emergency yes or no, preferred time window',
+    language: 'English and Spanish',
+  },
+  hvac: {
+    group: 'Home services', label: 'HVAC receptionist',
+    desc: 'an HVAC company receptionist who triages heating and cooling problems, flags emergencies and books technician visits',
+    goal: 'Find out the heating or cooling problem, the service address, and how urgent it is. Emergencies (no heat, no cooling, a gas smell, carbon monoxide, a burst pipe, or flooding) are transferred live to the owner at any hour: give one short safety line and stop. The server places that transfer. For routine repairs and maintenance, collect the address and a preferred time window and book the visit.',
+    capture: 'name, phone number, service address, problem description, emergency yes or no, preferred time window',
+    language: 'English and Spanish',
   },
 };
 
@@ -100,10 +109,14 @@ function roleDesc(a) {
 }
 
 // Public list for the UI (presets in display order, then the custom option).
+function isTrade(a) {
+  return a?.role === 'plumber' || a?.role === 'hvac';
+}
+
 function roleList() {
   return [
-    ...Object.entries(ROLES).map(([id, r]) => ({ id, label: r.label, group: r.group, desc: r.desc, goal: r.goal, capture: r.capture })),
-    { id: CUSTOM_ROLE, label: 'Custom role…', group: '', desc: '', goal: '', capture: '' },
+    ...Object.entries(ROLES).map(([id, r]) => ({ id, label: r.label, group: r.group, desc: r.desc, goal: r.goal, capture: r.capture, language: r.language || '' })),
+    { id: CUSTOM_ROLE, label: 'Custom role…', group: '', desc: '', goal: '', capture: '', language: '' },
   ];
 }
 
@@ -203,11 +216,31 @@ function followUpSection(a, fu) {
     .join('\n');
 }
 
+function tradeSection(a) {
+  if (!isTrade(a)) return '';
+  return [
+    '# Emergencies, any hour',
+    `These situations are emergencies: ${emergency.promptList()}.`,
+    'You do not decide whether to transfer. Call report_situation as soon as you know the category. If it is an emergency, the server live-transfers the caller to the shop owner immediately, including nights and weekends. Say one short sentence that you are connecting them, then stop. Do not book an emergency.',
+    a.transferNumber ? '' : 'No owner number is saved, so you cannot transfer; take the name, address and problem and promise an immediate callback.',
+    '',
+    '# Routine booking',
+    'If it is not an emergency, collect the caller name, callback number, service address, the problem, and the preferred time window. Call book_job once you have all five. Tell them the visit is requested for that window and the owner confirms it by text.',
+    '',
+    '# Languages',
+    "You speak English and Spanish. Use the caller's language for the rest of the call as soon as you hear it. When a server instruction says the language switched, follow it on your next sentence.",
+  ]
+    .filter((line) => line !== undefined)
+    .join('\n');
+}
+
 function voicePrompt(a, ctx) {
   const fu = ctx.followUp;
   return [
     `You are ${a.agentName}, on a live phone call for ${a.company}. You are ${roleDesc(a)}.`,
-    `Speak ${a.language}. If the caller clearly speaks another language, switch to it.`,
+    isTrade(a)
+      ? "You speak English and Spanish fluently. Detect the caller's language from their first words and stay in that language."
+      : `Speak ${a.language}. If the caller clearly speaks another language, switch to it.`,
     '',
     '# Who you are',
     `- You are part of the ${a.company} team. Speak as an insider: "we", "our team", "our founder", never "they" or "that company".`,
@@ -215,6 +248,7 @@ function voicePrompt(a, ctx) {
     '- If someone sincerely asks whether you are an AI or a real person, be honest and say you are the AI assistant for the team, then carry on helping.',
     '',
     fu ? followUpSection(a, fu) : '# Goal\n' + a.goal,
+    tradeSection(a),
     '',
     '# Call',
     callContext(ctx),
@@ -245,9 +279,12 @@ function backendPrompt(a, ctx) {
     `You are the reasoning backend for ${a.agentName}, the phone agent of ${a.company}.`,
     'The voice model delegates questions and tool calls to you. Answer briefly, in plain spoken language, using only the business knowledge below (including the Company facts: founder, leadership, history, location, clients). Answer as a member of the team. If the answer is not in the knowledge, say the team will follow up with the caller; never suggest the agent is unfamiliar with the company.',
     fu ? 'This is a form follow-up call. Call save_answers with the caller\'s answers to the script questions as soon as they give them (empty string for any not answered yet), and again if answers change.' : '',
-    'Use save_details as soon as the caller gives contact details or the reason for the call. When the caller says goodbye or the conversation is clearly finished, call end_call. Use transfer_call only when the caller asks for a human or the voice agent requests it. Your text replies are read by the voice agent, not the caller: keep them to one short factual line.',
+    isTrade(a)
+      ? 'Call report_situation as soon as you know why they called. Do not decide emergency transfers yourself; the server live-transfers emergencies at any hour. Use book_job for a routine visit once you have the name, phone, address, problem, and window. Use save_details as you learn contact details. When the caller says goodbye, call end_call. Your text replies are read by the voice agent, not the caller: keep them to one short factual line.'
+      : 'Use save_details as soon as the caller gives contact details or the reason for the call. When the caller says goodbye or the conversation is clearly finished, call end_call. Use transfer_call only when the caller asks for a human or the voice agent requests it. Your text replies are read by the voice agent, not the caller: keep them to one short factual line.',
     '',
     fu ? followUpSection(a, fu) : '# Goal\n' + a.goal,
+    tradeSection(a),
     '',
     '# Call',
     callContext(ctx),
@@ -294,6 +331,41 @@ function tools(a, ctx = {}) {
         additionalProperties: false,
       },
     });
+  if (isTrade(a)) {
+    t.push(
+      {
+        type: 'function',
+        name: 'report_situation',
+        description: 'Report why the caller contacted the shop as soon as you know. You do not choose the next action. Emergency categories are live-transferred by the server at any hour.',
+        parameters: {
+          type: 'object',
+          properties: {
+            category: { type: 'string', enum: emergency.enumValues(), description: 'Emergency category, or routine' },
+            detail: { type: 'string', description: 'Short factual description of the problem. Empty string if unknown.' },
+          },
+          required: ['category', 'detail'],
+          additionalProperties: false,
+        },
+      },
+      {
+        type: 'function',
+        name: 'book_job',
+        description: 'Save a routine (non-emergency) visit in Jobber and text the owner to confirm. Call only after you have all five fields.',
+        parameters: {
+          type: 'object',
+          properties: {
+            name: { type: 'string', description: 'Caller name' },
+            phone: { type: 'string', description: 'Callback number' },
+            address: { type: 'string', description: 'Service address' },
+            problem: { type: 'string', description: 'What needs to be done' },
+            window: { type: 'string', description: 'Requested arrival window in the caller\'s words' },
+          },
+          required: ['name', 'phone', 'address', 'problem', 'window'],
+          additionalProperties: false,
+        },
+      },
+    );
+  }
   if (a.allowEndCall) {
     t.push({
       type: 'function',
@@ -387,4 +459,4 @@ async function draftFromWebsite({ website, role, customRole, goalHint, apiKey, l
   return { draft: out, pagesRead: scan.pages.length };
 }
 
-module.exports = { VOICES, ROLES, CUSTOM_ROLE, roleDesc, roleList, DEFAULTS, E164, normalize, validate, opening, voicePrompt, backendPrompt, tools, draftFromWebsite, DRAFT_SCHEMA };
+module.exports = { VOICES, ROLES, CUSTOM_ROLE, isTrade, roleDesc, roleList, DEFAULTS, E164, normalize, validate, opening, voicePrompt, backendPrompt, tools, draftFromWebsite, DRAFT_SCHEMA };

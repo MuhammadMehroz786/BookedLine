@@ -1,4 +1,4 @@
-// Voice Agent Factory dashboard: agents workspace, call logs, credentials. Vanilla JS, hash routing.
+// BookedLine dashboard: agents workspace, call logs, credentials. Vanilla JS, hash routing.
 (function () {
   'use strict';
 
@@ -338,7 +338,7 @@
           </div>
           ${field('role', 'Role', `<select id="f_role" data-k="role">${roleOptions(a.role)}</select>`, a.role === 'custom' ? 'Describe the role below. Picking a preset fills in a matching goal and details to collect.' : `The agent is ${esc(roleOf(a.role)?.desc || '')}.`)}
           ${a.role === 'custom' ? field('customRole', 'Custom role', input('customRole', { ph: 'a booking assistant for a boutique hotel who handles room and spa reservations' }), 'Completes the sentence "You are …". Be specific about who the agent is and what it handles.') : ''}
-          <div class="field">${field('language', 'Language', input('language', { ph: 'English' }), 'The agent switches if the caller clearly speaks another language.')}</div>
+          <div class="field">${field('language', 'Language', input('language', { ph: 'English' }), 'Plumbing and HVAC presets speak English and Spanish and switch as soon as the caller does.')}</div>
         </div></div>
         <div class="card"><div class="card-head"><div><h2>Conversation</h2><p>Use <span class="mono">{{agent}}</span>, <span class="mono">{{company}}</span> and, for outbound, <span class="mono">{{name}}</span>.</p></div></div><div class="card-body">
           ${field('greeting', 'Inbound greeting', input('greeting', { ph: 'Thanks for calling {{company}}, this is {{agent}}. How can I help?' }), `Preview: <span class="ink2">${esc(S.preview?.opening || '')}</span>`)}
@@ -367,7 +367,7 @@
         </div></div>
         <div class="card"><div class="card-head"><div><h2>Limits and handoff</h2></div></div><div class="card-body">
           <div class="grid2">
-            ${field('transferNumber', 'Transfer to human', input('transferNumber', { type: 'tel', ph: '+14155550123' }), 'E.164 format. Leave empty to disable transfers.')}
+            ${field('transferNumber', a.role === 'plumber' || a.role === 'hvac' ? 'Owner cell' : 'Transfer to human', input('transferNumber', { type: 'tel', ph: '+14155550123' }), a.role === 'plumber' || a.role === 'hvac' ? 'E.164. Emergencies transfer here at any hour, and job confirmations are texted here for a YES reply.' : 'E.164 format. Leave empty to disable transfers.')}
             ${field('maxMinutes', 'Max call length (minutes)', input('maxMinutes', { type: 'number', attrs: 'min="1" max="60"' }))}
           </div>
         </div></div>`;
@@ -382,6 +382,7 @@
         <div class="card"><div class="card-head"><div><h2>Twilio endpoints</h2><p>Set automatically when you attach a number. Use these to wire a number manually.</p></div></div><div class="card-body stack-sm">
           ${copyRow('Voice webhook (POST)', a.webhooks.voiceUrl)}
           ${copyRow('Status callback (POST)', a.webhooks.statusUrl)}
+          ${copyRow('SMS webhook (POST)', a.webhooks.smsUrl)}
         </div></div>`;
       $('#testHook').onclick = testWebhook;
       bindCopy(body);
@@ -407,6 +408,8 @@
         const now = roleOf(S.draft.role);
         if (now && now.goal && (!S.draft.goal.trim() || S.draft.goal === was?.goal)) S.draft.goal = now.goal;
         if (now && now.capture && (!S.draft.captureFields.trim() || S.draft.captureFields === was?.capture)) S.draft.captureFields = now.capture;
+        if (now?.language && (!S.draft.language.trim() || S.draft.language === (was?.language || 'English'))) S.draft.language = now.language;
+        else if (!now?.language && was?.language && S.draft.language === was.language) S.draft.language = 'English';
         setTimeout(renderTab, 0);
       }
       if (!S.dirty) {
@@ -594,6 +597,8 @@
     if (name === 'save_details') return 'Saved details: ' + (Object.entries(args).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join(' · ') || '(empty)');
     if (name === 'end_call') return 'Ending the call' + (args.reason ? ` (${args.reason})` : '');
     if (name === 'transfer_call') return `Transferring to ${S.draft.transferNumber || 'a human'} (simulated, not dialled)`;
+    if (name === 'report_situation') return `Situation: ${args.category || 'routine'}${args.detail ? ` — ${args.detail}` : ''}`;
+    if (name === 'book_job') return `Booking ${args.name || 'caller'} for ${args.window || 'a window'}`;
     return name + ' ' + JSON.stringify(args);
   }
 
@@ -778,6 +783,7 @@
       const preset = roleOf(role);
       const goal = $('#cGoal', bg).value.trim();
       const roleFields = { role, customRole, captureFields: preset?.capture || undefined };
+      if (preset?.language) roleFields.language = preset.language;
       try {
         let body;
         if (role === 'custom' && !customRole) throw new Error('Describe the custom role');
@@ -910,6 +916,9 @@
             ${c.direction !== 'web' ? `<dt>From</dt><dd class="mono">${esc(c.from)}</dd><dt>To</dt><dd class="mono">${esc(c.to)}</dd>` : ''}
             ${c.contact?.name || c.contact?.notes ? `<dt>Contact</dt><dd>${esc([c.contact.name, c.contact.notes].filter(Boolean).join(' — '))}</dd>` : ''}
             ${c.transferredTo ? `<dt>Transferred</dt><dd class="mono">${esc(c.transferredTo)}</dd>` : ''}
+            ${c.emergency ? `<dt>Emergency</dt><dd>${esc(c.emergency.label || c.emergency.category)} · ${esc(c.emergency.via || '')}</dd>` : ''}
+            ${c.language ? `<dt>Language</dt><dd>${esc(c.language === 'es' ? 'Spanish' : c.language === 'en' ? 'English' : c.language)}</dd>` : ''}
+            ${c.booking ? `<dt>Booking</dt><dd>${esc(c.booking.status)}${c.booking.jobNumber ? ' · job ' + esc(c.booking.jobNumber) : ''}${c.booking.window ? ' · ' + esc(c.booking.window) : ''}${c.booking.error ? ' · ' + esc(c.booking.error) : ''}</dd>` : ''}
             ${c.analysis?.sentiment ? `<dt>Sentiment</dt><dd>${esc(c.analysis.sentiment)}</dd>` : ''}
             ${c.model ? `<dt>Model</dt><dd class="mono">${esc(c.model)} · ${esc(c.voice || '')}</dd>` : ''}
             ${c.callSid ? `<dt>Call SID</dt><dd class="mono">${esc(c.callSid)}</dd>` : ''}
@@ -989,6 +998,19 @@
               <button class="btn">Verify and save</button>
             </div>
           </form>
+        </div>
+        <div class="card">
+          <div class="card-head"><div><h2>Jobber</h2><p>Routine visits are created as requests. The owner's YES turns the request into a confirmed job.</p></div>
+            ${st.jobber.connected ? `<span class="pill ok"><span class="d"></span>Connected${st.jobber.accountName ? ' · ' + esc(st.jobber.accountName) : ''}</span>` : '<span class="pill warn"><span class="d"></span>Not connected</span>'}</div>
+          <div class="card-body">
+            <div class="hint">Use a Jobber draft app (up to 5 accounts, no review). Set the callback URL to <span class="mono">${esc(S.me.baseUrl + '/api/jobber/callback')}</span> and enable read/write for clients, requests, and jobs. The client id and secret stay in the server environment.</div>
+            ${st.jobber.platformToken ? '<div class="hint">A platform access token is set, so bookings work before a shop connects.</div>' : ''}
+            ${st.jobber.oauthReady ? '' : '<div class="notice warn" style="margin-top:14px">Set JOBBER_CLIENT_ID and JOBBER_CLIENT_SECRET, then restart. Or set JOBBER_ACCESS_TOKEN for a single shop.</div>'}
+            <div class="row" style="margin-top:16px;justify-content:flex-end">
+              ${st.jobber.connected ? '<button type="button" class="btn ghost danger" id="jobberOff">Disconnect</button>' : ''}
+              ${st.jobber.oauthReady ? `<a class="btn" href="/api/jobber/connect">${st.jobber.connected ? 'Reconnect' : 'Connect Jobber'}</a>` : ''}
+            </div>
+          </div>
         </div>
         <div class="card">
           <div class="card-head"><div><h2>GoHighLevel</h2><p>Form leads and follow-up call results are pushed to your sub-account as contacts, tags and notes.</p></div>
@@ -1081,6 +1103,11 @@
         btn.textContent = 'Verify and connect';
       }
     };
+    $('#jobberOff') && ($('#jobberOff').onclick = async () => {
+      if (!(await confirmBox({ title: 'Disconnect Jobber?', message: 'New visits stop syncing until you connect again.', okLabel: 'Disconnect', danger: true }))) return;
+      S.settings = await api('/settings/jobber', { method: 'DELETE' });
+      renderSettings();
+    });
     $('#ghlOff') && ($('#ghlOff').onclick = async () => {
       if (!(await confirmBox({ title: 'Disconnect GoHighLevel?', message: 'New leads and call results stop syncing until you reconnect.', okLabel: 'Disconnect', danger: true }))) return;
       S.settings = await api('/settings/ghl', { method: 'DELETE' });

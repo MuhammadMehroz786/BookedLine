@@ -44,5 +44,20 @@ for (const t of agents.tools(all, { followUp: fu }).filter((t) => t.type === 'fu
     console.error(`tool ${t.name}:`, p);
   }
 }
+const hvac = agents.normalize({ role: 'hvac', company: 'X', goal: 'y', transferNumber: '+14155550123' });
+const tradeTools = agents.tools(hvac).filter((t) => t.type === 'function');
+for (const name of ['report_situation', 'book_job', 'save_details', 'transfer_call']) {
+  if (!tradeTools.some((t) => t.name === name)) {
+    failed++;
+    console.error(`hvac tools missing ${name}`);
+  }
+}
+for (const t of tradeTools) {
+  const p = strictProblems(t.parameters);
+  if (p.length) {
+    failed++;
+    console.error(`tool ${t.name}:`, p);
+  }
+}
 console.log(failed ? `check: ${failed} problem(s)` : 'check: ok');
 process.exit(failed ? 1 : 0);

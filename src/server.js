@@ -1,5 +1,5 @@
 'use strict';
-// Voice Agent Factory server: accounts, agent builder API, Twilio webhooks, and two WebSocket
+// BookedLine server: accounts, agent builder API, Twilio voice and SMS webhooks, and two WebSocket
 // endpoints on the same port: /twilio/media (Twilio Media Streams) and /ws/test (browser test calls).
 
 const path = require('path');
@@ -15,6 +15,9 @@ const tw = require('./twilio');
 const live = require('./live');
 const forms = require('./forms');
 const ghl = require('./ghl');
+const jobber = require('./jobber');
+const sms = require('./sms');
+const booking = require('./booking');
 const llm = require('./llm');
 const { uid, str, clip, validEmail } = require('./util');
 
@@ -79,7 +82,7 @@ function agentView(row, req) {
     ...agents.normalize(row.data),
     created_at: row.created_at,
     updated_at: row.updated_at,
-    webhooks: { voiceUrl: `${base}/twilio/voice/${row.id}`, statusUrl: `${base}/twilio/status/${row.id}` },
+    webhooks: { voiceUrl: `${base}/twilio/voice/${row.id}`, statusUrl: `${base}/twilio/status/${row.id}`, smsUrl: `${base}/twilio/sms/${row.id}` },
   };
 }
 
@@ -106,7 +109,11 @@ function callView(row, { full = false } = {}) {
     live: live.isLive(d),
     created_at: row.created_at,
   };
-  if (full) Object.assign(v, { transcript: d.transcript || [], captured: d.captured || {}, analysis: d.analysis || null, webhook: d.webhook || null, lastError: d.lastError || null, transferredTo: d.transferredTo || null, model: d.model, voice: d.voice });
+  if (full) Object.assign(v, {
+    transcript: d.transcript || [], captured: d.captured || {}, analysis: d.analysis || null, webhook: d.webhook || null, lastError: d.lastError || null, transferredTo: d.transferredTo || null, model: d.model, voice: d.voice,
+    language: d.language || null, emergency: d.emergency || null, booking: d.booking || null,
+    missedText: d.missedTextSid ? { sid: d.missedTextSid, reason: d.missedTextReason || '', to: d.missedTextTo || '' } : null,
+  });
   return v;
 }
 
@@ -225,6 +232,21 @@ api.use(wrap(async (req, res, next) => {
   if (!req.user) throw httpError(401, 'Login required');
   next();
 }));
+// Jobber redirects the browser here without an API client. The signed state identifies the user.
+app.get('/api/jobber/callback', wrap(async (req, res) => {
+  if (req.query.error) return res.redirect('/app#settings');
+  const userId = jobber.userIdFromState(str(req.query.state));
+  const user = userId && (await store.getUser(userId));
+  if (!user) return res.status(400).type('text').send('Jobber authorization expired. Connect again from Settings.');
+  try {
+    await jobber.completeOAuth(user, str(req.query.code), str(req.query.state));
+  } catch (err) {
+    console.warn('[jobber] oauth callback', err.message);
+    return res.status(400).type('text').send(err.message || 'Jobber authorization failed.');
+  }
+  res.redirect('/app#settings');
+}));
+
 app.use('/api', api);
 
 api.get('/me', (req, res) => {
@@ -240,6 +262,13 @@ function settingsView(u) {
     twilio: { connected: !!tw.creds(u), accountSid: t.accountSid || '', friendlyName: t.friendlyName || '', tokenHint: t.tokenHint || '' },
     openai: { ownKey: !!ownKey, keyHint: S.hint(ownKey), platformKey: !!process.env.OPENAI_API_KEY },
     ghl: { connected: !!ghl.creds(u), locationId: u.data?.ghl?.locationId || '', tokenHint: u.data?.ghl?.tokenHint || '' },
+    jobber: {
+      connected: jobber.connected(u),
+      accountName: u.data?.jobber?.accountName || '',
+      oauthReady: jobber.oauthReady() || process.env.JOBBER_MOCK === '1',
+      mock: process.env.JOBBER_MOCK === '1',
+      platformToken: process.env.JOBBER_MOCK !== '1' && !u.data?.jobber?.accessTokenEnc && !!process.env.JOBBER_ACCESS_TOKEN,
+    },
   };
 }
 
@@ -257,6 +286,21 @@ api.delete('/settings/ghl', wrap(async (req, res) => {
   const u = req.user;
   u.data = { ...u.data, ghl: {} };
   res.json(settingsView(await store.saveUser(u)));
+}));
+
+api.get('/jobber/connect', wrap(async (req, res) => {
+  if (process.env.JOBBER_MOCK === '1') {
+    req.user.data = { ...req.user.data, jobber: { ...(req.user.data?.jobber || {}), connected: true, mock: true, accountName: 'Mock Jobber', accountId: 'mock_account' } };
+    await store.saveUser(req.user);
+    return res.redirect('/app#settings');
+  }
+  if (!jobber.oauthReady()) throw httpError(400, 'Set JOBBER_CLIENT_ID and JOBBER_CLIENT_SECRET on the server');
+  res.redirect(await jobber.authorizeUrl(req.user, baseUrl(req)));
+}));
+
+api.delete('/settings/jobber', wrap(async (req, res) => {
+  await jobber.disconnect(req.user);
+  res.json(settingsView(await store.getUser(req.user.id)));
 }));
 
 api.get('/settings', (req, res) => res.json(settingsView(req.user)));
@@ -404,7 +448,7 @@ api.post('/agents/:id/test-webhook', wrap(async (req, res) => {
     data: {
       direction: 'inbound', from: '+15550001111', to: a.data.phoneNumber || '+15550002222', startedAt: new Date().toISOString(), endedAt: new Date().toISOString(), durationSec: 42, endedReason: 'agent_ended',
       captured: { name: 'Test Caller', phone: '+15550001111', reason: 'Testing the webhook' },
-      analysis: { summary: 'This is a test delivery from Voice Agent Factory.', outcome: 'message_taken', sentiment: 'positive', followUp: '' },
+      analysis: { summary: 'This is a test delivery from BookedLine.', outcome: 'message_taken', sentiment: 'positive', followUp: '' },
       transcript: [{ role: 'agent', text: 'Hello, this is a test.', at: 0 }, { role: 'caller', text: 'Great, it works.', at: 1500 }],
     },
   };
@@ -569,8 +613,13 @@ app.post('/twilio/voice/:agentId', wrap(async (req, res) => {
   res.type('text/xml');
   if (invalid) return res.status(403).send(tw.sayTwiml('Request could not be verified.'));
   if (!agent) return res.send(tw.sayTwiml('Sorry, this number is not configured.'));
-  if (!live.openaiKeyFor(user)) return res.send(tw.sayTwiml('Sorry, the assistant is not available right now.'));
-  if (!live.canAccept().ok) return res.send(tw.sayTwiml('Sorry, all of our lines are busy right now. Please call back in a few minutes.'));
+  const unavailable = !live.openaiKeyFor(user);
+  const busy = !unavailable && !live.canAccept().ok;
+  if (unavailable || busy) {
+    // Still record the call so the status callback can text the caller back.
+    await calls.createCall({ user, agent, direction: 'inbound', from: str(req.body.From), to: str(req.body.To), callSid: str(req.body.CallSid) });
+    return res.send(tw.sayTwiml(unavailable ? 'Sorry, the assistant is not available right now.' : 'Sorry, all of our lines are busy right now. Please call back in a few minutes.'));
+  }
   const call = await calls.createCall({ user, agent, direction: 'inbound', from: str(req.body.From), to: str(req.body.To), callSid: str(req.body.CallSid) });
   res.send(tw.streamTwiml(`${wsBase(baseUrl(req))}/twilio/media`, { callId: call.id, token: S.makeToken('stream', call.id, STREAM_TTL) }));
 }));
@@ -578,7 +627,7 @@ app.post('/twilio/voice/:agentId', wrap(async (req, res) => {
 const FINAL = new Set(['completed', 'busy', 'no-answer', 'failed', 'canceled']);
 
 app.post('/twilio/status/:agentId', wrap(async (req, res) => {
-  const { agent, invalid } = await twilioContext(req);
+  const { agent, user, invalid } = await twilioContext(req);
   if (invalid || !agent) return res.status(invalid ? 403 : 404).end();
   const call = await store.getCallBySid(str(req.body.CallSid));
   if (call && call.agent_id === agent.id) {
@@ -590,9 +639,21 @@ app.post('/twilio/status/:agentId', wrap(async (req, res) => {
     if (FINAL.has(status) && !call.data.startedAt) Object.assign(patch, { status, endedReason: status, endedAt: new Date().toISOString() });
     else if (status === 'ringing' && !call.data.startedAt) patch.status = 'ringing';
     await calls.patchCall(call.id, patch);
+    const missed = sms.missedKind(status, call);
+    if (missed) sms.scheduleMissedText({ user, agent, call, reason: missed });
     if (FINAL.has(status) && !call.data.startedAt) calls.finalize(call.id);
   }
   res.status(204).end();
+}));
+
+// Inbound SMS on the shop number. The owner's YES confirms the latest Jobber booking.
+app.post('/twilio/sms/:agentId', wrap(async (req, res) => {
+  const { agent, user, invalid } = await twilioContext(req);
+  res.type('text/xml');
+  if (invalid) return res.status(403).send(tw.messageTwiml(''));
+  if (!agent || !user) return res.status(404).send(tw.messageTwiml(''));
+  const reply = await booking.handleSms({ user, agent, from: str(req.body.From), body: str(req.body.Body) });
+  res.send(tw.messageTwiml(reply));
 }));
 
 // ---------- errors
@@ -691,7 +752,7 @@ function onTwilioStream(ws) {
           sendAudio: (payload) => sendTw({ event: 'media', streamSid, media: { payload } }),
           clear: () => sendTw({ event: 'clear', streamSid }),
           hangup: () => tw.hangup(user, callSid),
-          transfer: (number) => tw.transfer(user, callSid, number, agent.data.phoneNumber),
+          transfer: (number, opts) => tw.transfer(user, callSid, number, agent.data.phoneNumber, opts),
           fail: () => tw.client(user).calls(callSid).update({ twiml: tw.sayTwiml('Sorry, the assistant is unavailable right now. Please try again later.') }).catch(() => {}),
         },
       });
@@ -734,8 +795,8 @@ async function onTestCall(ws, user, agent, sim) {
         send({ event: 'hangup', reason });
         setTimeout(() => ws.close(), 300);
       },
-      transfer: async (number) => {
-        send({ event: 'hangup', reason: `transferred to ${number} (not dialled in test mode)` });
+      transfer: async (number, opts) => {
+        send({ event: 'hangup', reason: `transferred to ${number}${opts?.say ? ` — ${opts.say}` : ''} (not dialled in test mode)` });
         setTimeout(() => ws.close(), 300);
       },
       onTranscript: (role, text, index) => send({ event: 'transcript', role, text, index }),

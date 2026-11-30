@@ -42,6 +42,8 @@ async function attachNumber(user, numberSid, base, agentId) {
       voiceMethod: 'POST',
       statusCallback: `${base}/twilio/status/${agentId}`,
       statusCallbackMethod: 'POST',
+      smsUrl: `${base}/twilio/sms/${agentId}`,
+      smsMethod: 'POST',
     });
   return { sid: n.sid, phoneNumber: n.phoneNumber };
 }
@@ -51,7 +53,7 @@ async function detachNumber(user, numberSid, base, agentId) {
   const c = client(user);
   const n = await c.incomingPhoneNumbers(numberSid).fetch();
   if (n.voiceUrl !== `${base}/twilio/voice/${agentId}`) return false;
-  await c.incomingPhoneNumbers(numberSid).update({ voiceUrl: '', statusCallback: '' });
+  await c.incomingPhoneNumbers(numberSid).update({ voiceUrl: '', statusCallback: '', smsUrl: '' });
   return true;
 }
 
@@ -70,6 +72,14 @@ function sayTwiml(text) {
   return `<?xml version="1.0" encoding="UTF-8"?><Response><Say>${xmlEscape(text)}</Say><Hangup/></Response>`;
 }
 
+function messageTwiml(text) {
+  if (!text) return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
+  return `<?xml version="1.0" encoding="UTF-8"?><Response><Message>${xmlEscape(text)}</Message></Response>`;
+}
+
+// TWILIO_MOCK=1 records call-control actions and skips the Twilio REST API (smoke tests).
+const mockLog = [];
+
 async function placeCall(user, { from, to, twiml, statusCallback, timeLimitSec }) {
   const call = await client(user).calls.create({
     from,
@@ -84,14 +94,23 @@ async function placeCall(user, { from, to, twiml, statusCallback, timeLimitSec }
 }
 
 async function hangup(user, callSid) {
+  if (process.env.TWILIO_MOCK === '1') {
+    mockLog.push({ type: 'hangup', callSid });
+    return;
+  }
   await client(user).calls(callSid).update({ status: 'completed' });
 }
 
-async function transfer(user, callSid, number, callerId) {
+async function transfer(user, callSid, number, callerId, opts = {}) {
+  const say = opts.say || 'Connecting you now.';
+  if (process.env.TWILIO_MOCK === '1') {
+    mockLog.push({ type: 'transfer', callSid, number, callerId, say });
+    return;
+  }
   const dial = callerId ? `<Dial callerId="${xmlEscape(callerId)}">` : '<Dial>';
   await client(user)
     .calls(callSid)
-    .update({ twiml: `<?xml version="1.0" encoding="UTF-8"?><Response><Say>Connecting you now.</Say>${dial}${xmlEscape(number)}</Dial></Response>` });
+    .update({ twiml: `<?xml version="1.0" encoding="UTF-8"?><Response><Say>${xmlEscape(say)}</Say>${dial}${xmlEscape(number)}</Dial></Response>` });
 }
 
 // Verify X-Twilio-Signature against the user's auth token and the public URL Twilio called.
@@ -103,4 +122,4 @@ function validRequest(user, req, publicUrl) {
   return twilio.validateRequest(c.authToken, sig, publicUrl, req.body || {});
 }
 
-module.exports = { creds, client, verify, listNumbers, attachNumber, detachNumber, streamTwiml, sayTwiml, placeCall, hangup, transfer, validRequest };
+module.exports = { creds, client, verify, listNumbers, attachNumber, detachNumber, streamTwiml, sayTwiml, messageTwiml, placeCall, hangup, transfer, validRequest, mockLog };

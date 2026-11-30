@@ -1,8 +1,8 @@
 {
-  "name": "voice-agent-factory",
+  "name": "bookedline",
   "version": "0.1.0",
   "private": true,
-  "description": "Build AI phone agents on GPT-Live-1 and your own Twilio number.",
+  "description": "BookedLine is an AI phone receptionist for plumbing and HVAC shops.",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",

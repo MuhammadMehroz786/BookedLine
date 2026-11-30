@@ -16,6 +16,9 @@
 const WebSocket = require('ws');
 const agents = require('./agents');
 const calls = require('./calls');
+const emergency = require('./emergency');
+const language = require('./language');
+const booking = require('./booking');
 const { decrypt } = require('./secrets');
 const { clip } = require('./util');
 
@@ -81,6 +84,8 @@ function startBridge({ call, agent, user, transport }) {
   let voiceEnd = 0; // when the last audible agent speech finishes playing (GPT-Live also streams silence)
   const transcript = [];
   const captured = {};
+  let callLang = null;
+  let emergencyFired = false;
   const followUpAnswers = {}; // form follow-up calls: answers to the configured questions
   const seenTypes = new Set();
   let saveTimer = null;
@@ -106,7 +111,7 @@ function startBridge({ call, agent, user, transport }) {
 
   function connect() {
     const sock = new WebSocket(LIVE_URL, {
-      headers: { Authorization: `Bearer ${key}`, 'User-Agent': 'voice-agent-factory/Node 1.0.0' },
+      headers: { Authorization: `Bearer ${key}`, 'User-Agent': 'bookedline/1.0' },
     });
     ws = sock;
     const current = () => sock === ws;
@@ -295,6 +300,7 @@ function startBridge({ call, agent, user, transport }) {
     if (role === 'caller') {
       lastCaller = now;
       if (farewellAt) callerSinceFarewell += text;
+      considerCaller();
     } else if (FAREWELL.test(clean(turn.text))) {
       if (!farewellAt) callerSinceFarewell = '';
       farewellAt = now;
@@ -331,6 +337,29 @@ function startBridge({ call, agent, user, transport }) {
       for (const [k, v] of Object.entries(args)) if (typeof v === 'string' && v.trim()) captured[k] = clip(v.trim(), 500);
       calls.patchCall(call.id, { captured }).catch(() => {});
       output = { ok: true, saved: Object.keys(captured) };
+    } else if (item.name === 'report_situation') {
+      const cat = emergency.byId(args.category);
+      if (cat && agents.isTrade(a)) {
+        const moved = forceTransfer(cat, 'tool');
+        output = moved === 'no_number'
+          ? { ok: false, emergency: true, category: cat.id, note: 'This is an emergency but no owner number is configured. Take their name and address and promise an immediate callback.' }
+          : { ok: true, emergency: true, category: cat.id, note: 'The server is transferring this emergency to the owner now, at any hour. Say one short sentence and stop.' };
+      } else {
+        output = { ok: true, emergency: false, category: 'routine', note: 'Routine call. Collect the address and time window, then call book_job.' };
+      }
+    } else if (item.name === 'book_job') {
+      const hit = emergency.classify([args.problem, args.address, args.window, args.name].filter(Boolean).join(' '));
+      if (agents.isTrade(a) && (hit || emergencyFired)) {
+        if (hit) forceTransfer(hit, 'tool');
+        output = { ok: false, emergency: true, note: 'Emergencies are transferred to the owner, not booked.' };
+      } else {
+        try {
+          output = await booking.create({ user, config: a, call, args });
+          if (output.saved) for (const [k, v] of Object.entries(output.saved)) if (v) captured[k] = clip(v, 500);
+        } catch (err) {
+          output = { ok: false, error: err.message };
+        }
+      }
     } else if (item.name === 'end_call') {
       output = { ok: true, note: 'The call will end after your goodbye finishes playing. Do not say anything else.' };
       setTimeout(() => endCall('agent_ended', args.reason), 0);
@@ -364,13 +393,49 @@ function startBridge({ call, agent, user, transport }) {
     stop(reason);
   }
 
-  async function transferCall(reason) {
+  // Server-side emergency transfer. Returns 'transfer', 'no_number', or 'done'.
+  // The category match (transcript or report_situation) decides; the model does not.
+  function forceTransfer(hit, via) {
+    if (stopped || endedReason || emergencyFired) return 'done';
+    emergencyFired = true;
+    const say = callLang === 'es' ? 'Le comunico ahora con el técnico de guardia.' : 'Connecting you to the on-call technician now.';
+    const record = { category: hit.id, label: hit.label, via, at: new Date().toISOString() };
+    if (!a.transferNumber) {
+      calls.patchCall(call.id, { emergency: record, lastError: 'Emergency detected but the agent has no owner number to transfer to.' }).catch(() => {});
+      return 'no_number';
+    }
+    calls.patchCall(call.id, { emergency: record }).catch(() => {});
+    send({
+      type: 'session.instructions.append',
+      delegation_id: null,
+      content: `EMERGENCY (${hit.id}). Say exactly: "${say}" Then stop talking. The server is transferring the call.`,
+    });
+    setTimeout(() => transferCall(`emergency:${hit.id}`, { say, quick: true }), 0);
+    return 'transfer';
+  }
+
+  function considerCaller() {
+    if (stopped || endedReason) return;
+    const said = transcript.filter((t) => t.role === 'caller').map((t) => t.text).join(' ');
+    if (!said) return;
+    const lang = language.detect(said);
+    if (lang && lang !== callLang) {
+      callLang = lang;
+      calls.patchCall(call.id, { language: lang }).catch(() => {});
+      send({ type: 'session.instructions.append', delegation_id: null, content: language.instruction(lang) });
+    }
+    if (!agents.isTrade(a) || emergencyFired) return;
+    const hit = emergency.classify(said);
+    if (hit) forceTransfer(hit, 'transcript');
+  }
+
+  async function transferCall(reason, opts = {}) {
     if (stopped || endedReason) return;
     endedReason = 'transferred';
     calls.patchCall(call.id, { transferredTo: a.transferNumber, endNote: clip(reason || '', 300) }).catch(() => {});
-    await drain();
+    await drain(opts.quick ? 200 : 800, opts.quick ? 2000 : 12000);
     try {
-      await transport.transfer(a.transferNumber);
+      await transport.transfer(a.transferNumber, opts.say ? { say: opts.say } : {});
     } catch (err) {
       log('transfer failed', err.message);
       calls.patchCall(call.id, { lastError: `Transfer failed: ${clip(err.message, 200)}` }).catch(() => {});

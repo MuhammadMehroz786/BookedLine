@@ -64,7 +64,7 @@ async function upsertContact(user, { name, email, phone, source }) {
   const c = creds(user);
   if (!c) throw new Error('GoHighLevel is not connected');
   const { firstName, lastName } = splitName(name);
-  const body = { locationId: c.locationId, source: clip(source || 'Voice Agent Factory', 100) };
+  const body = { locationId: c.locationId, source: clip(source || 'BookedLine', 100) };
   if (firstName) body.firstName = firstName;
   if (lastName) body.lastName = lastName;
   if (email) body.email = email;

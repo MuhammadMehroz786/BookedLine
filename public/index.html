@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Voice Agent Factory</title>
+  <title>BookedLine</title>
   <link rel="icon" href="/logo.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -13,16 +13,16 @@
 <body>
   <div class="auth">
     <section class="auth-left">
-      <a class="brand" href="/"><img src="/logo.svg" alt=""> Voice Agent Factory</a>
+      <a class="brand" href="/"><img src="/logo.svg" alt=""> BookedLine</a>
       <div class="hero">
-        <span class="pill accent"><span class="d"></span>Runs on GPT-Live 1.1</span>
-        <h1 style="margin-top:18px">Phone agents that<br>sound like <em>your</em> team.</h1>
-        <p class="lead">Describe the business or paste a website, connect your Twilio number, and get a voice agent that answers calls, books, qualifies and follows up.</p>
+        <span class="pill accent"><span class="d"></span>AI receptionist for plumbing and HVAC</span>
+        <h1 style="margin-top:18px">The line that books<br>the <em>job</em>.</h1>
+        <p class="lead">BookedLine answers the shop phone, transfers real emergencies to the owner, handles Spanish, and books routine work into Jobber for a YES by text.</p>
         <div class="features">
-          <div><b>Inbound and outbound</b><span>Answer your number or dial a list.</span></div>
-          <div><b>Test in the browser</b><span>Talk to it before it takes a real call.</span></div>
-          <div><b>Transcripts and summaries</b><span>Outcome, details and next step per call.</span></div>
-          <div><b>Transfers and webhooks</b><span>Hand off to a human, push results anywhere.</span></div>
+          <div><b>Emergencies, any hour</b><span>No heat or a burst pipe transfers to the owner.</span></div>
+          <div><b>English and Spanish</b><span>Switches as soon as the caller does.</span></div>
+          <div><b>Jobber booking</b><span>Creates the request, then confirms on YES.</span></div>
+          <div><b>Missed-call text-back</b><span>No answer, busy, failed, or abandoned.</span></div>
         </div>
       </div>
       <p class="muted tiny">Your Twilio and OpenAI credentials are encrypted at rest.</p>
@@ -69,7 +69,7 @@
       $('nameField').classList.toggle('hidden', !up);
       $('submit').textContent = up ? 'Create account' : 'Log in';
       $('title').textContent = up ? 'Create your workspace' : 'Welcome back';
-      $('subtitle').textContent = up ? 'Free to build. You bring Twilio.' : 'Log in to your workspace.';
+      $('subtitle').textContent = up ? 'For plumbing and HVAC shops. You bring Twilio.' : 'Log in to your workspace.';
       $('password').autocomplete = up ? 'new-password' : 'current-password';
     });
     $('form').addEventListener('submit', async (e) => {
