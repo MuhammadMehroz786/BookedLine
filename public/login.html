@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Log in · BookedLine</title>
   <link rel="icon" href="/logo.svg">
+  <script src="/theme.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560&family=Source+Sans+3:wght@400;600;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
   <link rel="stylesheet" href="/app.css">
 </head>
 <body>
@@ -16,8 +17,8 @@
       <a class="brand" href="/" data-home><img src="/logo.svg" alt="" data-brand-logo> <span data-brand-name>BookedLine</span></a>
       <div class="hero">
         <p class="kicker" data-platform>Plumbing and HVAC</p>
-        <h1 style="margin-top:12px">Answer the phone.<br>Book the work.</h1>
-        <p class="lead" id="pitch">Emergencies reach the owner. Routine jobs land in Jobber. Spanish is handled in Spanish.</p>
+        <h1>Your brand on every call.</h1>
+        <p class="lead" id="pitch">Agencies resell the receptionist under their own name. Shops get emergencies transferred and jobs booked into Jobber.</p>
       </div>
     </section>
     <section class="auth-right">
@@ -65,7 +66,7 @@
     fetch('/api/me').then((r) => { if (r.ok) location.href = '/app'; });
     fetch('/api/public/brand' + (params.get('host') ? '?host=' + encodeURIComponent(params.get('host')) : '')).then((r) => r.json()).then(({ brand }) => {
       if (!brand) return;
-      document.documentElement.style.setProperty('--accent', brand.primary || '#0f5c56');
+      document.documentElement.style.setProperty('--accent', brand.primary || '#4f46e5');
       document.querySelectorAll('[data-brand-name]').forEach((el) => { el.textContent = brand.name; });
       if (brand.logoUrl) document.querySelectorAll('[data-brand-logo]').forEach((img) => { img.src = brand.logoUrl; });
       if (brand.hidePlatform) {

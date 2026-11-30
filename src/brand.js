@@ -5,8 +5,8 @@
 const PLATFORM = {
   name: 'BookedLine',
   logoUrl: '',
-  primary: '#0f5c56',
-  accent: '#c47b12',
+  primary: '#4f46e5',
+  accent: '#6366f1',
   domain: '',
   hidePlatform: false,
 };
