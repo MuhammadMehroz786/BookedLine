@@ -43,7 +43,8 @@
     rv.forEach(function (el, i) { el.style.transitionDelay = (i % 3) * 70 + 'ms'; io.observe(el); });
   } else rv.forEach(function (el) { el.classList.add('in'); });
 
-  // ---------- Phone demo ----------
+  // ---------- Phone demo (home page only) ----------
+  if ($('demo')) (function () {
   var ICONS = {
     cal: '<svg><use href="#i-cal"/></svg>',
     bolt: '<svg><use href="#i-bolt"/></svg>',
@@ -152,14 +153,19 @@
     a.addEventListener('click', function () { auto = false; play(+a.dataset.scene); });
   });
   // Start when the phone is visible
+  // /?call=es#demo (from the announcement bar) starts on the Spanish call
+  var first = { es: 2, emergency: 1 }[new URLSearchParams(location.search).get('call')] || 0;
+  if (first) auto = false;
   var started = false;
-  var startDemo = function () { if (!started) { started = true; play(0); } };
+  var startDemo = function () { if (!started) { started = true; play(first); } };
   if ('IntersectionObserver' in window) {
     new IntersectionObserver(function (es, o) { if (es[0].isIntersecting) { startDemo(); o.disconnect(); } }).observe($('demo'));
   } else startDemo();
   $('playDemo').addEventListener('click', function () { auto = true; play(scene); });
+  })();
 
-  // ---------- Calculator ----------
+  // ---------- Calculator (shops page) ----------
+  if ($('cMissed')) (function () {
   var fmt = function (n) { return '$' + Math.round(n).toLocaleString('en-US'); };
   var cM = $('cMissed'), cV = $('cValue'), cR = $('cRate');
   function fill(input) {
@@ -177,8 +183,10 @@
   }
   [cM, cV, cR].forEach(function (i) { i.addEventListener('input', calc); });
   calc();
+  })();
 
-  // ---------- White-label preview ----------
+  // ---------- White-label preview (agencies page) ----------
+  if ($('wlName')) (function () {
   var nameIn = $('wlName'), prev = $('wlPrev');
   function brand() {
     var n = nameIn.value.trim() || 'Your Agency';
@@ -193,4 +201,5 @@
       prev.style.setProperty('--bc', b.dataset.c);
     });
   });
+  })();
 })();

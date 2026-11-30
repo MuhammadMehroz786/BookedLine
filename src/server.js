@@ -7,6 +7,7 @@ const http = require('http');
 const express = require('express');
 const { WebSocketServer } = require('ws');
 
+const pages = require('./pages');
 const store = require('./store');
 const S = require('./secrets');
 const agents = require('./agents');
@@ -149,10 +150,14 @@ app.get('/api/health', (req, res) => {
   res.status(cap.reason === 'draining' ? 503 : 200).json({ ok: cap.reason !== 'draining', store: store.kind, activeCalls: live.active.size, maxCalls: live.MAX_ACTIVE, accepting: cap.ok });
 });
 
-app.get('/', wrap(async (req, res) => {
-  const agency = await store.findAgencyByDomain(accounts.normalizeDomain(req.hostname));
-  res.sendFile(path.join(PUBLIC, agency ? 'login.html' : 'index.html'));
-}));
+// Marketing pages. On an agency's own domain the platform site is hidden: '/' is their login.
+for (const [route, name] of Object.entries(pages.ROUTES)) {
+  app.get(route, wrap(async (req, res) => {
+    const agency = await store.findAgencyByDomain(accounts.normalizeDomain(req.hostname));
+    if (agency) return route === '/' ? res.sendFile(path.join(PUBLIC, 'login.html')) : res.redirect('/');
+    res.type('html').send(pages.render(name));
+  }));
+}
 app.get('/login', (req, res) => res.sendFile(path.join(PUBLIC, 'login.html')));
 app.get('/app', (req, res) => res.sendFile(path.join(PUBLIC, 'app.html')));
 // Public lead form. Embeddable on the customer's own site (iframe), so framing is allowed here only.

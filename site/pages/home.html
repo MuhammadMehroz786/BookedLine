@@ -1,0 +1,142 @@
+<!-- title: BookedLine: AI receptionist for plumbing &amp; HVAC -->
+<!-- description: BookedLine answers every call for your plumbing or HVAC shop, day or night. Emergencies ring your cell, routine jobs land in Jobber, and Spanish callers are answered in Spanish. -->
+    <!-- HERO -->
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div>
+          <h1>Every call answered.<br>Every job <span class="hl">booked.<svg viewBox="0 0 200 20" preserveAspectRatio="none" aria-hidden="true"><path d="M3 15C50 5 140 3 197 11" fill="none" stroke="#dc790a" stroke-width="5" stroke-linecap="round" opacity=".35"/></svg></span></h1>
+          <p class="lede">You're under a sink. The phone rings. With BookedLine it still gets answered on the first ring. Burst pipes go straight to your cell, routine work goes into Jobber, and Spanish-speaking callers hear Spanish.</p>
+          <div class="hero-actions">
+            <a class="b b-primary b-lg" href="/login?mode=signup&amp;type=shop">Answer my calls <svg><use href="#i-arrow"/></svg></a>
+            <a class="b b-line b-lg" href="#demo" id="playDemo"><svg><use href="#i-play"/></svg> Hear a call</a>
+          </div>
+          <div class="hero-proof">
+            <span><svg><use href="#i-check"/></svg>Live in about 10 minutes</span>
+            <span><svg><use href="#i-check"/></svg>Keeps your existing number</span>
+            <span><svg><use href="#i-check"/></svg>Books straight into Jobber</span>
+          </div>
+        </div>
+
+        <div class="demo" id="demo">
+          <div class="demo-ctl">
+            <label class="sel"><span class="vh">Example call</span>
+              <select id="scenePick">
+                <option value="0">Routine job · water heater</option>
+                <option value="1">2 a.m. emergency · burst pipe</option>
+                <option value="2">Spanish caller · no heat</option>
+              </select>
+            </label>
+            <button type="button" class="b b-dark" id="sceneGo"><svg><use href="#i-play"/></svg>Play call</button>
+          </div>
+          <div class="phone" aria-label="Animated example of a phone call handled by BookedLine">
+            <div class="screen">
+              <div class="notch"></div>
+              <div class="toast" id="toast" role="status"><div class="ti" id="toastIcon"></div><div><b id="toastT"></b><span id="toastS"></span></div></div>
+              <div class="call-head">
+                <div class="who" id="callWho">Pine Street Plumbing</div>
+                <div class="meta"><span class="rec"><span class="pulse"></span>On call</span><span id="callTime">00:00</span></div>
+                <div class="wave" id="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+              </div>
+              <div class="feed" id="feed" aria-live="polite"></div>
+            </div>
+          </div>
+          <div class="float-card fc-1"><div class="fi ic-g"><svg><use href="#i-cal"/></svg></div><div><b>Job booked</b><span>Water heater · Tue 9–11</span></div></div>
+          <div class="float-card fc-2"><div class="fi ic-r"><svg><use href="#i-bolt"/></svg></div><div><b>Emergency transferred</b><span>Owner's cell · 2:14 a.m.</span></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- INTEGRATIONS -->
+    <section class="strip" aria-label="Integrations">
+      <div class="wrap">
+        <p>Plugs into the tools you already run on</p>
+        <ul>
+          <li><svg><use href="#i-cal"/></svg>Jobber</li>
+          <li><svg><use href="#i-phone"/></svg>Twilio</li>
+          <li><svg><use href="#i-bolt"/></svg>OpenAI Realtime</li>
+          <li><svg><use href="#i-layers"/></svg>GoHighLevel</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="sec">
+      <div class="wrap">
+        <div class="sec-head rv">
+          <p class="tag">What it does</p>
+          <h2>A receptionist that knows the trade.</h2>
+        <p class="sub">It tells a dripping faucet from a flooded basement, and handles each one the right way.</p>
+        </div>
+        <div class="cards4">
+          <a class="lcard rv" href="/product#emergency"><span class="ic ic-r"><svg><use href="#i-bolt"/></svg></span><h3>Emergency transfer</h3><p>Burst pipes, no heat, gas or flooding ring your cell at any hour.</p><span class="more">Learn more <svg><use href="#i-arrow"/></svg></span></a>
+          <a class="lcard rv" href="/product#jobber"><span class="ic ic-g"><svg><use href="#i-cal"/></svg></span><h3>Books into Jobber</h3><p>Routine jobs land in Jobber for the window the caller picked.</p><span class="more">Learn more <svg><use href="#i-arrow"/></svg></span></a>
+          <a class="lcard rv" href="/product#spanish"><span class="ic ic-o"><svg><use href="#i-globe"/></svg></span><h3>Speaks Spanish</h3><p>Hears Spanish and switches on its own. No &ldquo;press 2&rdquo;.</p><span class="more">Learn more <svg><use href="#i-arrow"/></svg></span></a>
+          <a class="lcard rv" href="/product#texts"><span class="ic ic-b"><svg><use href="#i-msg"/></svg></span><h3>Confirm by text</h3><p>Every booking is texted to you. Reply YES and it&rsquo;s confirmed.</p><span class="more">Learn more <svg><use href="#i-arrow"/></svg></span></a>
+        </div>
+      </div>
+    </section>
+    <!-- DASHBOARD -->
+    <section class="sec dash-sec">
+      <div class="wrap">
+        <div class="sec-head center rv">
+          <p class="tag" style="color:#f0a04b">The dashboard</p>
+          <h2>Your whole day on one screen.</h2>
+          <p class="sub">See calls, bookings, emergencies and texts as they happen, then get back to the job.</p>
+        </div>
+        <div class="dash rv" aria-label="Preview of the BookedLine dashboard with sample data">
+          <div class="dash-bar"><i></i><i></i><i></i><span class="url">app.bookedline.com/today</span></div>
+          <div class="dash-body">
+            <nav class="dash-side" aria-hidden="true">
+              <div class="bn"><i></i>Pine Street Plumbing</div>
+              <a class="on"><svg><use href="#i-home"/></svg>Today</a>
+              <a><svg><use href="#i-phone"/></svg>Calls</a>
+              <a><svg><use href="#i-msg"/></svg>Texts</a>
+              <a><svg><use href="#i-cal"/></svg>Bookings</a>
+              <a><svg><use href="#i-users"/></svg>Leads</a>
+              <a><svg><use href="#i-gear"/></svg>Settings</a>
+            </nav>
+            <div class="dash-main">
+              <div class="hd"><h4>Good morning, Dave</h4><span>Today · Tuesday</span></div>
+              <div class="kpis">
+                <div class="kpi"><div class="l">Calls answered</div><div class="v" data-count="23">23</div><div class="d">0 missed</div></div>
+                <div class="kpi"><div class="l">Jobs booked</div><div class="v" data-count="9">9</div><div class="d">7 confirmed</div></div>
+                <div class="kpi"><div class="l">Emergencies</div><div class="v" data-count="2">2</div><div class="d">Both transferred</div></div>
+                <div class="kpi"><div class="l">Texts sent</div><div class="v" data-count="14">14</div><div class="d">3 text-backs</div></div>
+              </div>
+              <div class="rows">
+                <div class="row"><span class="t">9:14</span><b>Maria Lopez</b><span class="c">Water heater leaking, not urgent</span><span class="pill p-green">Booked Tue 9–11</span></div>
+                <div class="row"><span class="t">8:52</span><b>Jim Carter</b><span class="c">Basement flooding, burst line</span><span class="pill p-red">Transferred</span></div>
+                <div class="row"><span class="t">8:31</span><b>Ana Ruiz</b><span class="c">Calefacción no funciona · Español</span><span class="pill p-blue">Booked Wed 8–10</span></div>
+                <div class="row"><span class="t">7:58</span><b>(555) 014-2290</b><span class="c">Call dropped before greeting</span><span class="pill p-orange">Text-back sent</span></div>
+                <div class="row"><span class="t">7:40</span><b>Tom Becker</b><span class="c">AC tune-up quote</span><span class="pill p-green">Booked Fri 1–3</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="sample">Example data. This is what a shop's Today screen looks like.</p>
+      </div>
+    </section>
+
+    <section class="sec">
+      <div class="wrap">
+        <div class="sec-head center rv">
+          <p class="tag">Who it&rsquo;s for</p>
+          <h2>Built for shops. Ready for agencies.</h2>
+        </div>
+        <div class="split2">
+          <a class="scard dark rv" href="/shops"><p class="tag">For plumbing &amp; HVAC shops</p><h3>Stop losing jobs to voicemail.</h3><p>See what missed calls cost you, and how a shop goes live in about ten minutes.</p><span class="more">BookedLine for shops <svg><use href="#i-arrow"/></svg></span></a>
+          <a class="scard rv" href="/agencies"><p class="tag">For marketing agencies</p><h3>Sell it under your own brand.</h3><p>Your logo, colors and domain on every login, dashboard and text.</p><span class="more">BookedLine for agencies <svg><use href="#i-arrow"/></svg></span></a>
+        </div>
+      </div>
+    </section>
+    <section class="cta">
+      <div class="wrap">
+        <div class="cta-box rv">
+          <h2>Your next customer is calling right now.</h2>
+          <p>Have BookedLine answering your line before the next call comes in.</p>
+          <div class="hero-actions">
+            <a class="b b-dark b-lg" href="/login?mode=signup&amp;type=shop">Get started <svg><use href="#i-arrow"/></svg></a>
+            <a class="b b-wl b-lg" href="/pricing">See pricing</a>
+          </div>
+        </div>
+      </div>
+    </section>
