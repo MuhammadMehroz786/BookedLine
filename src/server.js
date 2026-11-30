@@ -217,7 +217,7 @@ app.post('/api/auth/signup', wrap(async (req, res) => {
   const data = { name, role: kind === 'agency' ? 'agency_admin' : 'shop_user', accountKind: kind };
   if (kind === 'agency') {
     data.onboarding = { complete: true, step: 'done' };
-    data.brand = { name: name || 'Agency', logoUrl: '', primary: '#4f46e5', accent: '#6366f1', domain: '', hidePlatform: true };
+    data.brand = { name: name || 'Agency', logoUrl: '', primary: '#dc790a', accent: '#f0a04b', domain: '', hidePlatform: true };
   } else {
     data.onboarding = onboarding.normalize({ businessName: name, step: 'business', complete: false });
     const hostAgency = await store.findAgencyByDomain(accounts.normalizeDomain(req.hostname));

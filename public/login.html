@@ -7,18 +7,24 @@
   <link rel="icon" href="/logo.svg">
   <script src="/theme.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="/site.css">
   <link rel="stylesheet" href="/app.css">
 </head>
-<body>
+<body class="auth-page">
   <a class="skip" href="#form">Skip to the form</a>
   <div class="auth">
     <section class="auth-left">
       <a class="brand" href="/" data-home><img src="/logo.svg" alt="" data-brand-logo> <span data-brand-name>BookedLine</span></a>
       <div class="hero">
         <p class="kicker" data-platform>Plumbing and HVAC</p>
-        <h1>Your brand on every call.</h1>
-        <p class="lead" id="pitch">Agencies resell the receptionist under their own name. Shops get emergencies transferred and jobs booked into Jobber.</p>
+        <h1>Every call answered. Every job booked.</h1>
+        <p class="lead" id="pitch">Emergencies ring your cell. Routine jobs land in Jobber. Spanish-speaking callers hear Spanish.</p>
+      </div>
+      <div class="auth-call" aria-hidden="true">
+        <div class="msg caller"><small>Caller</small>My water heater is leaking. Can someone come Tuesday morning?</div>
+        <div class="msg ai"><small>Receptionist</small>Tuesday 9 to 11 works. I'll text the owner to confirm.</div>
+        <div class="msg sys ok">Booked in Jobber · Tue 9–11</div>
       </div>
     </section>
     <section class="auth-right">
@@ -66,7 +72,7 @@
     fetch('/api/me').then((r) => { if (r.ok) location.href = '/app'; });
     fetch('/api/public/brand' + (params.get('host') ? '?host=' + encodeURIComponent(params.get('host')) : '')).then((r) => r.json()).then(({ brand }) => {
       if (!brand) return;
-      document.documentElement.style.setProperty('--accent', brand.primary || '#4f46e5');
+      document.documentElement.style.setProperty('--accent', brand.primary || '#dc790a');
       document.querySelectorAll('[data-brand-name]').forEach((el) => { el.textContent = brand.name; });
       if (brand.logoUrl) document.querySelectorAll('[data-brand-logo]').forEach((img) => { img.src = brand.logoUrl; });
       if (brand.hidePlatform) {

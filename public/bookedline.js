@@ -308,7 +308,7 @@ async function renderHome() {
     const { brand } = await api('/agency/brand');
     const drawPreview = () => {
       const name = $('#brandName').value.trim() || 'Your agency';
-      const primary = $('#brandPrimary').value || '#4f46e5';
+      const primary = $('#brandPrimary').value || '#dc790a';
       const logo = $('#brandLogo').value.trim();
       $('#previewName').textContent = name;
       $('#previewHead').style.background = primary;
@@ -325,8 +325,8 @@ async function renderHome() {
           <div class="field"><label for="brandName">Brand name</label><input id="brandName" required value="${esc(brand.name || '')}"></div>
           <div class="field"><label for="brandLogo">Logo link (https)</label><input id="brandLogo" type="url" placeholder="https://" value="${esc(brand.logoUrl || '')}"></div>
           <div class="grid2">
-            <div class="field"><label for="brandPrimary">Main color</label><input id="brandPrimary" type="color" value="${esc(brand.primary || '#4f46e5')}"></div>
-            <div class="field"><label for="brandAccent">Second color</label><input id="brandAccent" type="color" value="${esc(brand.accent || '#6366f1')}"></div>
+            <div class="field"><label for="brandPrimary">Main color</label><input id="brandPrimary" type="color" value="${esc(brand.primary || '#dc790a')}"></div>
+            <div class="field"><label for="brandAccent">Second color</label><input id="brandAccent" type="color" value="${esc(brand.accent || '#ff8a5c')}"></div>
           </div>
           <div class="field"><label for="brandDomain">Custom domain</label><input id="brandDomain" placeholder="calls.youragency.com" value="${esc(brand.domain || '')}"><p class="hint">Point this hostname at this server. Clients who visit it see your login page.</p></div>
           <div id="brandErr" class="notice bad hidden" role="alert"></div>
