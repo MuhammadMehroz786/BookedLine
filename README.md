@@ -52,6 +52,7 @@ You need accounts you already have. This app does not sign up for Twilio, OpenAI
 
 ```
 src/server.js          HTTP, auth, Twilio voice/status, WebSockets
+src/pages.js           marketing pages: site/layout.html (nav + footer) around site/pages/*.html
 src/product-routes.js  onboarding, agencies, brand, Jobber, bookings, billing placeholder
 src/live.js            voice bridge, emergency transfer, Spanish switch, book_job
 src/emergency.js       server-side emergency phrases (English and Spanish)
