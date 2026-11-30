@@ -145,69 +145,38 @@ body.site {
 .hero-proof span { display: inline-flex; align-items: center; gap: 8px; }
 .hero-proof svg { width: 18px; height: 18px; color: var(--green); }
 
-/* Home scroll journey: a sticky 3D phone that rides a path between the steps.
-   Phone = Magic UI "iPhone" frame (dark variant); notifications = Magic UI "AnimatedList" cards;
-   tilt = Aceternity "3D Card" style perspective. */
-.journey {
-  position: relative;
-  --ph-w: min(296px, calc((100vh - 170px) * 433 / 882));
-  --ph-h: calc(var(--ph-w) * 882 / 433);
-}
-.j-path { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; overflow: visible; }
-.j-path path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.j-track path { stroke: rgba(21, 27, 42, .18); stroke-width: 2; stroke-dasharray: 1 9; }
-.j-prog path { stroke: var(--orange); stroke-width: 2.5; }
-.j-prog { clip-path: inset(0 0 100% 0); }
-
-.j-phone-layer { position: absolute; inset: 0; bottom: max(0px, calc((100vh - var(--ph-h)) / 2 - 36px)); pointer-events: none; z-index: 2; }
-.j-sticky { position: sticky; top: calc((100vh - var(--ph-h)) / 2 + 36px); height: var(--ph-h); }
-.stage { position: absolute; left: 0; top: 0; width: var(--ph-w); height: var(--ph-h); perspective: 1400px; will-change: transform; }
-.floater { width: 100%; height: 100%; transform-style: preserve-3d; animation: floaty 6s ease-in-out infinite; }
-@keyframes floaty { 0%, 100% { transform: translateY(-9px); } 50% { transform: translateY(9px); } }
-.tilt { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transform: rotateY(-22deg) rotateX(6deg); will-change: transform; }
-.iphone { position: absolute; inset: 0; pointer-events: auto; }
-/* Stacked layers behind the flat SVG give the phone a visible edge when it turns */
-.edge { position: absolute; inset: 0 .46%; border-radius: 16.9% / 8.3%; background: #1d1d1f; }
-.edge:nth-child(1) { transform: translateZ(-2px); background: #3a3a3c; }
-.edge:nth-child(2) { transform: translateZ(-4px); background: #2f2f31; }
-.edge:nth-child(3) { transform: translateZ(-6px); background: #262628; }
-.edge:nth-child(4) { transform: translateZ(-8px); }
-.edge:nth-child(5) { transform: translateZ(-10px); }
-.edge:nth-child(6) { transform: translateZ(-12px); background: #111113; box-shadow: 0 0 0 1px rgba(255,255,255,.05) inset; }
-.ground { position: absolute; left: 8%; right: 8%; bottom: -40px; height: 28px; border-radius: 50%; background: rgba(21, 27, 42, .42); filter: blur(18px); animation: groundy 6s ease-in-out infinite; }
-@keyframes groundy { 0%, 100% { transform: scale(.82); opacity: .45; } 50% { transform: scale(1); opacity: .8; } }
-
-.iphone-frame { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* Hero phone: Magic UI "iPhone" frame (dark variant) + "AnimatedList" notification cards */
+.demo { position: relative; display: flex; flex-direction: column; align-items: center; }
+.ph-tabs { display: inline-grid; grid-auto-flow: column; gap: 4px; padding: 4px; margin-bottom: 22px; background: #ecebe7; border-radius: 11px; }
+.ph-tabs button { border: 0; background: transparent; border-radius: 8px; height: 34px; padding: 0 14px; font: 500 14px var(--body); color: var(--muted); cursor: pointer; transition: background .15s, color .15s, box-shadow .15s; }
+.ph-tabs button:hover { color: var(--ink); }
+.ph-tabs button[aria-selected="true"] { background: #fff; color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(21,27,42,.1), 0 0 0 1px rgba(21,27,42,.05); }
+.iphone { position: relative; width: min(296px, 80vw); aspect-ratio: 433 / 882; filter: drop-shadow(0 40px 50px rgba(21,27,42,.28)) drop-shadow(0 10px 16px rgba(21,27,42,.12)); }
+.iphone-frame { position: absolute; inset: 0; width: 100%; height: 100%; transform: translateZ(0); }
 .iphone-frame .f1 { fill: #404040; }
 .iphone-frame .bezel { stroke: #404040; stroke-width: .5; }
 .iphone-frame .f2 { fill: #262626; }
 .iphone-frame .island { fill: #0a0a0a; }
 .iphone-frame .lens { fill: #1c1c1e; }
-.iphone-screen { position: absolute; overflow: hidden; z-index: 0; background: #0d1220; }
-
-/* Lock screen */
-.ls { position: absolute; inset: 0; color: #fff; }
-.wall { position: absolute; inset: 0; opacity: 0; transition: opacity .8s ease; }
-.w-day { background: radial-gradient(120% 60% at 15% 0%, rgba(220, 121, 10, .6), transparent 60%), radial-gradient(90% 55% at 100% 100%, rgba(37, 99, 235, .38), transparent 60%), linear-gradient(180deg, #1a2133, #0d1220); }
-.w-night { background: radial-gradient(110% 55% at 80% 0%, rgba(229, 56, 59, .5), transparent 60%), radial-gradient(90% 50% at 0% 100%, rgba(30, 41, 80, .9), transparent 65%), linear-gradient(180deg, #0c0f1a, #05070d); }
-.w-eve { background: radial-gradient(120% 60% at 0% 0%, rgba(124, 58, 237, .5), transparent 60%), radial-gradient(90% 55% at 100% 100%, rgba(220, 121, 10, .4), transparent 60%), linear-gradient(180deg, #171a33, #0d1020); }
-.ls[data-scene="day"] .w-day, .ls:not([data-scene]) .w-day, .ls[data-scene="app"] .w-day, .ls[data-scene="night"] .w-night, .ls[data-scene="eve"] .w-eve { opacity: 1; }
-.ls-bar { position: relative; z-index: 3; display: flex; justify-content: space-between; align-items: center; padding: 15px 26px 0 30px; font: 600 12.5px/1 var(--body); transition: color .3s; }
+.iphone-screen { position: absolute; overflow: hidden; z-index: 0; }
+.ls {
+  position: absolute; inset: 0; color: #fff; padding: 0 12px; display: flex; flex-direction: column; align-items: center;
+  background:
+    radial-gradient(120% 60% at 15% 0%, rgba(220, 121, 10, .55), transparent 60%),
+    radial-gradient(90% 55% at 100% 100%, rgba(37, 99, 235, .35), transparent 60%),
+    linear-gradient(180deg, #1a2133, #0d1220);
+}
+.ls-bar { width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 14px 14px 0 18px; font: 600 12.5px/1 var(--body); }
 .ls-icons { display: inline-flex; gap: 5px; align-items: center; }
 .ls-icons svg { height: 10px; width: auto; fill: currentColor; }
-.ls-lock { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; padding: 0 12px; transition: opacity .4s ease, transform .4s ease; }
 .ls-date { margin-top: 30px; font: 500 14px/1 var(--body); opacity: .85; }
-.ls-time { font: 700 66px/1 var(--display); letter-spacing: -.03em; margin-top: 4px; font-variant-numeric: tabular-nums; }
-.ls[data-scene="app"] .ls-lock { opacity: 0; transform: scale(.94); }
-.ls[data-scene="app"] .ls-bar { color: var(--ink); }
-
-/* Notification list */
+.ls-time { font: 700 68px/1 var(--display); letter-spacing: -.03em; margin-top: 4px; font-variant-numeric: tabular-nums; }
 .al { width: 100%; margin-top: 18px; display: flex; flex-direction: column; }
 .al-item { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .45s cubic-bezier(.2,.8,.2,1); }
 .al-item > .al-card { min-height: 0; overflow: hidden; }
 .al-item.in { grid-template-rows: 1fr; }
 .al-card {
-  margin: 0 0 8px; border-radius: 16px; padding: 10px 12px; background: rgba(255,255,255,.1);
+  margin: 0 0 8px; border-radius: 16px; padding: 10px 12px; background: rgba(255,255,255,.08);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   border: 1px solid rgba(255,255,255,.1); box-shadow: 0 -20px 80px -20px rgba(255,255,255,.12) inset;
   transform: scale(0); opacity: 0; transform-origin: 50% 0;
@@ -220,61 +189,7 @@ body.site {
 .al-body figcaption { display: flex; align-items: center; white-space: nowrap; font: 600 13px/1.3 var(--body); }
 .al-dot { margin: 0 4px; opacity: .6; }
 .al-when { font-size: 11px; font-weight: 400; opacity: .55; }
-.al-body p { font-size: 12px; line-height: 1.35; color: rgba(255,255,255,.68); margin: 1px 0 0; }
-
-/* In-phone "Today" app screen (last step) */
-.appscr { position: absolute; inset: 0; z-index: 2; background: #f6f6f3; color: var(--ink); padding: 48px 12px 12px; opacity: 0; transform: translateY(5%); transition: opacity .45s ease, transform .45s ease; }
-.ls[data-scene="app"] .appscr { opacity: 1; transform: none; }
-.as-top { display: flex; align-items: center; gap: 7px; font-size: 15px; }
-.as-top span { margin-left: auto; font: 500 10.5px var(--mono); color: var(--muted); }
-.as-hi { font-size: 11.5px; color: var(--muted); margin-top: 8px !important; }
-.as-kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
-.as-kpis div { background: #fff; border: 1px solid var(--line); border-radius: 11px; padding: 8px 9px; display: grid; }
-.as-kpis span { font-size: 9.5px; color: var(--muted); }
-.as-kpis b { font: 700 19px/1.2 var(--display); }
-.as-kpis i { font-style: normal; font-size: 9px; color: var(--green); }
-.as-rows { margin-top: 8px; display: grid; gap: 5px; }
-.as-rows div { display: flex; justify-content: space-between; align-items: center; gap: 6px; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 7px 9px; }
-.as-rows span { font-size: 9.5px; color: var(--muted); display: grid; }
-.as-rows span b { font-size: 11px; color: var(--ink); font-weight: 600; }
-.as-rows em { font-style: normal; font-size: 9px; font-weight: 600; border-radius: 999px; padding: 3px 7px; white-space: nowrap; }
-.as-rows em.g { background: #e9f7ef; color: #0f7a3d; } .as-rows em.r { background: #fdecec; color: #c62828; } .as-rows em.u { background: #e8effd; color: #1d4ed8; }
-
-/* Steps */
-.j-step { position: relative; z-index: 1; min-height: 100vh; display: flex; align-items: center; padding: 80px 0; scroll-margin-top: 72px; }
-.j-step > .wrap { display: flex; }
-.j-step[data-phone="left"] > .wrap { justify-content: flex-end; }
-.j-copy { width: min(440px, 100%); }
-.j-copy h2 { font: 700 clamp(2rem, 3.6vw, 2.9rem)/1.06 var(--display); letter-spacing: -.03em; margin-top: 16px; }
-.j-copy .sub { color: var(--ink-2); font-size: 1.1rem; margin-top: 16px; }
-.j-copy ul { list-style: none; padding: 0; margin: 26px 0 0; display: grid; gap: 12px; }
-.j-copy li { display: flex; gap: 10px; font-size: 15.5px; color: var(--ink-2); }
-.j-copy li svg { width: 20px; height: 20px; color: var(--green); flex: none; margin-top: 2px; }
-.j-copy .more { padding-top: 28px; text-decoration: none; }
-.hero.j-step { min-height: calc(100vh - 112px); padding: 40px 0; }
-.j-hero { width: min(600px, 54%); }
-.j-hint { display: flex; align-items: center; gap: 10px; margin-top: 44px !important; font: 500 12.5px/1 var(--mono); color: var(--muted); }
-.j-hint i { width: 18px; height: 28px; border: 1.5px solid var(--line-2); border-radius: 10px; position: relative; flex: none; }
-.j-hint i::after { content: ""; position: absolute; left: 50%; top: 6px; width: 3px; height: 6px; margin-left: -1.5px; border-radius: 2px; background: var(--orange); animation: wheel 1.8s ease-in-out infinite; }
-@keyframes wheel { 0% { transform: translateY(0); opacity: 1; } 70%, 100% { transform: translateY(9px); opacity: 0; } }
-
-/* Below 1000px the phone stays in the hero and cycles through the scenes by itself */
-@media (max-width: 1000px) {
-  .journey { display: flex; flex-direction: column; --ph-w: min(270px, 72vw); }
-  .j-path, .j-hint { display: none; }
-  .hero.j-step { order: 1; min-height: 0; padding: 32px 0 8px; }
-  .j-phone-layer { order: 2; position: static; padding: 28px 0 72px; pointer-events: auto; }
-  .j-sticky { position: static; height: auto; }
-  .stage { position: relative; margin: 0 auto; transform: none !important; }
-  .tilt { transform: rotateY(-14deg) rotateX(5deg) !important; }
-  .j-step { order: 3; min-height: 0; padding: 48px 0; }
-  .j-step[data-phone="left"] > .wrap { justify-content: flex-start; }
-  .j-copy, .j-hero { width: 100%; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .floater, .ground, .j-hint i::after { animation: none; }
-  .al-item, .al-card, .wall, .appscr, .ls-lock { transition: none; }
-}
+.al-body p { font-size: 12px; line-height: 1.35; color: rgba(255,255,255,.65); margin: 1px 0 0; }
 
 .msg { max-width: 86%; padding: 9px 12px; border-radius: 16px; font-size: 13.5px; line-height: 1.45; animation: rise .35s ease both; }
 .msg small { display: block; font-size: 10.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; opacity: .6; margin-bottom: 2px; }
@@ -573,6 +488,7 @@ a:hover .more svg { transform: translateX(3px); }
   html { scroll-behavior: auto; }
   .rv { opacity: 1; transform: none; transition: none; }
   .pulse::after { animation: none; }
+  .al-item, .al-card { transition: none; }
 }
 
 /* ---------- Login page (works with app.css + agency brand --accent) ---------- */
