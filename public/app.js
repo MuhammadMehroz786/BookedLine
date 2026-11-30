@@ -916,6 +916,7 @@
             ${c.webhook ? `<dt>Webhook</dt><dd>${c.webhook.ok ? '<span class="pill ok"><span class="d"></span>Delivered</span>' : `<span class="pill bad"><span class="d"></span>${esc(c.webhook.error || 'HTTP ' + c.webhook.status)}</span>`}</dd>` : ''}
           </dl>
           ${cap.length ? `<div><h3 style="margin-bottom:8px">Captured details</h3><dl class="kv">${cap.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></div>` : ''}
+          <div class="audio-ph"><div class="wave" aria-hidden="true"><i style="height:8px"></i><i style="height:16px"></i><i style="height:11px"></i><i style="height:20px"></i><i style="height:9px"></i><i style="height:14px"></i></div><span>Recording placeholder. Audio is not stored yet.</span></div>
           <div><h3 style="margin-bottom:10px">Transcript</h3>
             <div class="transcript tall">${lines.length ? lines.map((l) => `<div class="msg ${l.role}"><div class="who">${l.role === 'agent' ? 'Agent' : 'Caller'}<div class="ts">${dur(l.at / 1000)}</div></div><div class="t">${esc(l.text)}</div></div>`).join('') : '<div class="empty">No transcript captured</div>'}</div>
           </div>

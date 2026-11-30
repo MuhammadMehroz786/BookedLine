@@ -32,6 +32,7 @@
       } else if (brand.hidePlatform) img.hidden = true;
     });
     document.title = brand.hidePlatform ? (brand.name || 'Home') : 'BookedLine';
+    mountSwitcher(me);
     let banner = document.getElementById('shopBanner');
     if (me.actingAsShop) {
       if (!banner) {
@@ -52,34 +53,90 @@
   }
   V.applyShell = applyShell;
 
-  async function renderHome() {
+  function weekChart(calls) {
+  const days = [...Array(7)].map((_, i) => {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - (6 - i));
+    return d;
+  });
+  const counts = days.map((d) => calls.filter((c) => new Date(c.created_at).toDateString() === d.toDateString()).length);
+  const max = Math.max(1, ...counts);
+  const w = 320;
+  const h = 96;
+  const gap = 10;
+  const bw = (w - gap * 6) / 7;
+  const labels = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  const bars = counts.map((n, i) => {
+    const bh = n ? Math.max(8, (n / max) * (h - 18)) : 8;
+    const x = i * (bw + gap);
+    const y = h - 16 - bh;
+    return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="4" fill="${n ? 'currentColor' : '#d4d4d8'}" opacity="${n ? 0.95 : 1}"></rect><text x="${(x + bw / 2).toFixed(1)}" y="${h - 2}" text-anchor="middle" font-size="10" fill="currentColor" opacity="0.55">${labels[days[i].getDay()]}</text>`;
+  }).join('');
+  return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Calls in the last 7 days" style="color:var(--accent)">${bars}</svg>`;
+}
+
+async function mountSwitcher(me) {
+  const agencySession = me.user.role === 'agency_admin' || me.actor?.role === 'agency_admin';
+  if (!agencySession) return;
+  let box = document.getElementById('clientSwitchWrap');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'clientSwitchWrap';
+    box.className = 'client-switch';
+    document.querySelector('#sidebar .sidebar-top')?.after(box);
+  }
+  try {
+    const { shops } = await api('/agency/shops');
+    const current = me.actingAsShop ? me.user.id : '';
+    box.innerHTML = `<label for="clientSwitch">Client</label><select id="clientSwitch" aria-label="Switch client"><option value="">All clients</option>${shops.map((s) => `<option value="${esc(s.id)}"${s.id === current ? ' selected' : ''}>${esc(s.name || s.email)}</option>`).join('')}</select>`;
+    $('#clientSwitch').onchange = async (e) => {
+      const id = e.target.value;
+      if (!id) await api('/agency/shops/close', { method: 'POST' });
+      else await api('/agency/shops/' + id + '/open', { method: 'POST' });
+      location.href = '/app#' + (id ? 'home' : 'clients');
+      location.reload();
+    };
+  } catch {
+    box.remove();
+  }
+}
+
+async function renderHome() {
     const me = S.me;
     if (me.user.role === 'agency_admin' && !me.actingAsShop) return V.go('clients');
-    const [calls, bookings, ob] = await Promise.all([
+    const [calls, bookings, ob, messages] = await Promise.all([
       api('/calls'),
       api('/bookings'),
       api('/onboarding'),
+      api('/messages'),
     ]);
     const list = calls.calls || [];
     const jobs = bookings.bookings || [];
-    const waiting = jobs.filter((b) => b.status === 'pending').length;
+    const booked = jobs.filter((b) => b.status === 'pending' || b.status === 'confirmed').length;
     const emergencies = list.filter((c) => c.emergency).length;
+    const missed = (messages.messages || []).filter((m) => m.kind === 'missed_call').length;
     const setup = ob.onboarding || {};
     const shop = setup.businessName || me.user.name || 'your shop';
     main.innerHTML = `
-      <div class="page-head"><div><h1>Good to see you</h1><p>${esc(shop)} — here is what the phone has been doing.</p></div>
-        ${setup.complete ? '' : '<a class="btn primary" href="#setup">Finish setup</a>'}</div>
+      <div class="page-head"><div><h1>Today</h1><p>${esc(shop)}</p></div>
+        ${setup.complete ? '<a class="btn" href="#calls">Open calls</a>' : '<a class="btn primary" href="#setup">Finish setup</a>'}</div>
       <div class="page">
-        ${setup.complete ? '' : `<div class="card card-pad" style="margin-bottom:16px"><h2>Let’s finish the receptionist</h2><p class="muted" style="margin-top:6px">Business info, hours, the owner’s cell, language, Jobber and a phone number. Defaults are already filled in.</p><p style="margin-top:14px"><a class="btn primary" href="#setup">Continue setup</a></p></div>`}
+        ${setup.complete ? '' : `<div class="notice accent" style="margin-bottom:12px">Setup is still open. Hours, the emergency cell, and language have sensible defaults.</div>`}
         <div class="stat-row">
           <div class="card stat"><div class="muted small">Calls</div><div class="n">${list.length}</div></div>
+          <div class="card stat"><div class="muted small">Booked jobs</div><div class="n">${booked}</div></div>
           <div class="card stat"><div class="muted small">Emergencies transferred</div><div class="n">${emergencies}</div></div>
-          <div class="card stat"><div class="muted small">Jobs waiting on YES</div><div class="n">${waiting}</div></div>
+          <div class="card stat"><div class="muted small">Missed-call texts</div><div class="n">${missed}</div></div>
+        </div>
+        <div class="card" style="margin-bottom:12px">
+          <div class="card-head"><div><h2>Last 7 days</h2><p>Calls by day.</p></div></div>
+          <div class="card-body">${weekChart(list)}</div>
         </div>
         <div class="card">
-          <div class="card-head"><div><h2>Recent calls</h2><p>Open a call to read what was said.</p></div><a class="btn sm" href="#calls">All calls</a></div>
+          <div class="card-head"><div><h2>Recent calls</h2><p>Open a row for the transcript.</p></div><a class="btn sm" href="#calls">All calls</a></div>
           ${list.length ? `<div class="table-wrap"><table><thead><tr><th>When</th><th>From</th><th>What happened</th></tr></thead><tbody>
-            ${list.slice(0, 8).map((c) => `<tr data-href="#calls/${c.id}"><td>${esc(when(c.startedAt || c.created_at))}</td><td>${esc(c.from || '—')}</td><td class="wrap">${c.emergency ? '<span class="pill bad"><span class="d"></span>Emergency</span> ' : ''}${esc(c.summary || c.status || 'In progress')}</td></tr>`).join('')}
+            ${list.slice(0, 8).map((c) => `<tr data-href="#calls/${c.id}"><td>${esc(when(c.startedAt || c.created_at))}</td><td class="mono">${esc(c.from || '—')}</td><td class="wrap">${c.emergency ? '<span class="pill bad"><span class="d"></span>Emergency</span> ' : ''}${esc(c.summary || c.status || 'In progress')}</td></tr>`).join('')}
           </tbody></table></div>` : '<div class="empty">No calls yet. When the line is connected, they show up here.</div>'}
         </div>
       </div>`;
@@ -95,6 +152,7 @@
       main.innerHTML = `
         <div class="page-head"><div><h1>Set up the receptionist</h1><p>Step ${idx + 1} of ${STEP_LABELS.length}. You can change any answer later.</p></div></div>
         <div class="page wizard">
+          <div class="progress" role="progressbar" aria-valuemin="1" aria-valuemax="${STEP_LABELS.length}" aria-valuenow="${idx + 1}" aria-label="Setup progress"><span style="width:${Math.round(((idx + 1) / STEP_LABELS.length) * 100)}%"></span></div>
           <div class="steps" role="tablist">${STEP_LABELS.map(([id, label], i) => `<button type="button" data-step="${id}" aria-current="${id === step ? 'step' : 'false'}">${i + 1}. ${label}</button>`).join('')}</div>
           <form class="card card-pad" id="stepForm">${stepBody(step, state, serviceChoices)}
             <div id="stepErr" class="notice bad hidden" role="alert" style="margin-top:14px"></div>
@@ -250,7 +308,7 @@
     const { brand } = await api('/agency/brand');
     const drawPreview = () => {
       const name = $('#brandName').value.trim() || 'Your agency';
-      const primary = $('#brandPrimary').value || '#0f5c56';
+      const primary = $('#brandPrimary').value || '#4f46e5';
       const logo = $('#brandLogo').value.trim();
       $('#previewName').textContent = name;
       $('#previewHead').style.background = primary;
@@ -267,8 +325,8 @@
           <div class="field"><label for="brandName">Brand name</label><input id="brandName" required value="${esc(brand.name || '')}"></div>
           <div class="field"><label for="brandLogo">Logo link (https)</label><input id="brandLogo" type="url" placeholder="https://" value="${esc(brand.logoUrl || '')}"></div>
           <div class="grid2">
-            <div class="field"><label for="brandPrimary">Main color</label><input id="brandPrimary" type="color" value="${esc(brand.primary || '#0f5c56')}"></div>
-            <div class="field"><label for="brandAccent">Second color</label><input id="brandAccent" type="color" value="${esc(brand.accent || '#c47b12')}"></div>
+            <div class="field"><label for="brandPrimary">Main color</label><input id="brandPrimary" type="color" value="${esc(brand.primary || '#4f46e5')}"></div>
+            <div class="field"><label for="brandAccent">Second color</label><input id="brandAccent" type="color" value="${esc(brand.accent || '#6366f1')}"></div>
           </div>
           <div class="field"><label for="brandDomain">Custom domain</label><input id="brandDomain" placeholder="calls.youragency.com" value="${esc(brand.domain || '')}"><p class="hint">Point this hostname at this server. Clients who visit it see your login page.</p></div>
           <div id="brandErr" class="notice bad hidden" role="alert"></div>
