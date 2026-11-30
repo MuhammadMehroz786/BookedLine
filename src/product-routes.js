@@ -230,8 +230,8 @@ function register(api, { wrap, httpError, baseUrl, rateLimited }) {
       brand: {
         name,
         logoUrl,
-        primary: brand.safeColor(req.body?.primary != null ? req.body.primary : current.primary, '#4f46e5'),
-        accent: brand.safeColor(req.body?.accent != null ? req.body.accent : current.accent, '#6366f1'),
+        primary: brand.safeColor(req.body?.primary != null ? req.body.primary : current.primary, '#dc790a'),
+        accent: brand.safeColor(req.body?.accent != null ? req.body.accent : current.accent, '#f0a04b'),
         domain,
         hidePlatform: true,
       },

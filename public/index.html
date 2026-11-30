@@ -1,153 +1,425 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>BookedLine — your own AI receptionist brand</title>
-  <meta name="description" content="BookedLine is a white-label AI receptionist for HVAC and plumbing shops. Agencies put their name on it. Emergencies transfer to the owner. Routine jobs land in Jobber.">
+  <title>BookedLine: AI receptionist for plumbing &amp; HVAC</title>
+  <meta name="description" content="BookedLine answers every call for your plumbing or HVAC shop, day or night. Emergencies ring your cell, routine jobs land in Jobber, and Spanish callers are answered in Spanish.">
+  <meta name="theme-color" content="#f6f4ef">
+  <link rel="apple-touch-icon" href="/logo.svg">
   <link rel="icon" href="/logo.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;650&family=JetBrains+Mono:wght@400;500&display=swap">
-  <script src="/theme.js"></script>
-  <link rel="stylesheet" href="/app.css">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+  <link rel="stylesheet" href="/site.css">
 </head>
-<body>
+<body class="site">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+      <symbol id="i-phone" viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></symbol>
+      <symbol id="i-bolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
+      <symbol id="i-cal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M8.5 15l2 2 4-4"/></symbol>
+      <symbol id="i-msg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8.5 8.5 0 0 1-12.1 7.7L4 21l1.3-4.4A8.5 8.5 0 1 1 21 12z"/></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 14.5A8.5 8.5 0 1 1 9.5 3 7 7 0 0 0 21 14.5z"/></symbol>
+      <symbol id="i-missed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 2l6 6M22 2l-6 6"/><path d="M22 16.9v2a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 2.1 5.2 2 2 0 0 1 4.1 3h2a2 2 0 0 1 2 1.7c.1.9.3 1.8.6 2.6a2 2 0 0 1-.5 2.1L7.1 10.5a16 16 0 0 0 6 6l1.1-1.1a2 2 0 0 1 2.1-.4c.8.3 1.7.5 2.6.6A2 2 0 0 1 22 16.9z"/></symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></symbol>
+      <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a4.5 4.5 0 0 1 4.5 4.5"/></symbol>
+      <symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+    </defs>
+  </svg>
+
   <a class="skip" href="#main">Skip to content</a>
-  <header class="m-nav">
-    <a class="brand" href="/" style="padding:0"><img src="/logo.svg" alt=""> BookedLine</a>
-    <nav aria-label="Site">
-      <a class="btn ghost hide-sm" href="#product">Product</a>
-      <a class="btn ghost hide-sm" href="#pricing">Pricing</a>
-      <a class="btn ghost" href="/login">Log in</a>
-      <a class="btn primary" href="/login?mode=signup&amp;type=agency">Start an agency</a>
-      <button class="btn ghost theme-btn" type="button" id="themeBtn" aria-label="Toggle color theme"><svg class="i" viewBox="0 0 24 24"><path d="M21 14.5A8.5 8.5 0 1 1 9.5 3 7 7 0 0 0 21 14.5z"/></svg></button>
-    </nav>
+
+  <header class="nav" id="nav">
+    <div class="wrap">
+      <a class="logo" href="/" aria-label="BookedLine home">
+        <img src="/logo.svg" alt="" width="34" height="34"><span class="wm">Booked<em>Line</em></span>
+      </a>
+      <nav class="nav-links" aria-label="Site">
+        <a class="l" href="#how">How it works</a>
+        <a class="l" href="#features">Features</a>
+        <a class="l" href="#agencies">Agencies</a>
+        <a class="l" href="#pricing">Pricing</a>
+      </nav>
+      <div class="nav-cta">
+        <a class="b b-ghost" href="/login">Log in</a>
+        <a class="b b-dark" href="/login?mode=signup&amp;type=shop">Get started</a>
+      </div>
+    </div>
   </header>
+
   <main id="main">
-    <section class="m-wrap m-hero">
-      <div>
-        <p class="m-kicker">For agencies</p>
-        <h1>Your own AI receptionist brand for HVAC &amp; plumbing clients.</h1>
-        <p class="m-lede">Put your logo on the phone, the dashboard, and the texts. BookedLine answers the shop line, transfers a no-heat or burst-pipe call to the owner at any hour, speaks Spanish when the caller does, and books the routine job in Jobber.</p>
-        <div class="m-actions">
-          <a class="btn primary lg" href="/login?mode=signup&amp;type=agency">Create an agency</a>
-          <a class="btn lg" href="/login?mode=signup&amp;type=shop">I own a shop</a>
-        </div>
-      </div>
-      <aside class="product-card" aria-label="Example of a live call being booked">
-        <header><span>Pine Plumbing · live</span><span>Tue 9:14</span></header>
-        <div class="bubble"><b>Caller</b>The water heater is leaking, but it’s not an emergency. Can someone come Tuesday morning?</div>
-        <div class="bubble agent"><b>Receptionist</b>Tuesday between 9 and 11 works. I’ll send that to the owner to confirm.</div>
-        <div class="bubble"><b>Caller</b>Perfect. The address is 12 Oak Street.</div>
-        <div class="booked-chip"><span>Jobber · Water heater · Tue 9–11</span><span class="pill ok"><span class="d"></span>Waiting on YES</span></div>
-      </aside>
-    </section>
-
-    <section class="m-wrap m-section" aria-label="Placeholder customer logos">
-      <p class="m-kicker">Customers</p>
-      <h2>Agencies will put their clients here.</h2>
-      <p class="ph-note">Placeholder logos. These are not real customers.</p>
-      <div class="logo-row">
-        <div class="logo-ph">Logo</div>
-        <div class="logo-ph">Logo</div>
-        <div class="logo-ph">Logo</div>
-        <div class="logo-ph">Logo</div>
-        <div class="logo-ph">Logo</div>
-      </div>
-    </section>
-
-    <section class="m-wrap m-section" id="how">
-      <p class="m-kicker">How it works</p>
-      <h2>Three steps for the agency. Ten minutes for the shop.</h2>
-      <div class="steps-3">
-        <article class="m-card"><div class="num">01</div><h3>Brand it</h3><p>Name, logo, colors, and a domain. Clients never see BookedLine.</p></article>
-        <article class="m-card"><div class="num">02</div><h3>Hand the shop a login</h3><p>They add hours, services, and the cell phone that should ring for an emergency.</p></article>
-        <article class="m-card"><div class="num">03</div><h3>The line goes live</h3><p>Calls, transcripts, Jobber jobs, and the owner’s YES texts land in one place.</p></article>
-      </div>
-    </section>
-
-    <section class="m-wrap m-section" id="product">
-      <p class="m-kicker">Product</p>
-      <h2>What the receptionist actually does.</h2>
-      <div class="feat-grid">
-        <article class="m-card"><h3>Answers in your brand</h3><p>Greeting, dashboard, forms, and texts use the agency’s name and colors.</p></article>
-        <article class="m-card"><h3>Books into Jobber</h3><p>A routine visit becomes a client and a job for the window the caller asked for.</p></article>
-        <article class="m-card"><h3>Owner confirms by text</h3><p>The shop number texts a summary. YES locks the time.</p></article>
-        <article class="m-card"><h3>Missed-call text-back</h3><p>If the call never connects, the caller gets a text from the shop number.</p></article>
-        <article class="m-card"><h3>One login, many shops</h3><p>Switch clients, read their calls, and keep platform keys at the agency.</p></article>
-        <article class="m-card"><h3>Plain setup</h3><p>Shop owners are not asked to configure a voice model. Defaults are already filled in.</p></article>
-      </div>
-    </section>
-
-    <section class="m-wrap m-section">
-      <div class="highlight">
+    <!-- HERO -->
+    <section class="hero">
+      <div class="wrap hero-grid">
         <div>
-          <p class="m-kicker">The three calls that matter</p>
-          <h2>Emergency, Spanish, and the Tuesday job.</h2>
-          <ul>
-            <li><strong>Emergency, any hour.</strong> No heat, a burst pipe, flooding, gas, or carbon monoxide is transferred to the owner’s cell. The server decides. Nights and weekends count.</li>
-            <li><strong>Spanish, without a menu.</strong> When the caller speaks Spanish, the receptionist switches and stays there.</li>
-            <li><strong>Jobber.</strong> The ordinary visit is written for the requested window. The owner replies YES to confirm.</li>
-          </ul>
+          <span class="eyebrow"><span class="live"><span class="pulse"></span>Live 24/7</span> AI receptionist for plumbing &amp; HVAC</span>
+          <h1>Every call answered.<br>Every job <span class="hl">booked.<svg viewBox="0 0 200 20" preserveAspectRatio="none" aria-hidden="true"><path d="M3 15C50 5 140 3 197 11" fill="none" stroke="#dc790a" stroke-width="5" stroke-linecap="round" opacity=".35"/></svg></span></h1>
+          <p class="lede">You're under a sink. The phone rings. With BookedLine it still gets answered on the first ring. Burst pipes go straight to your cell, routine work goes into Jobber, and Spanish-speaking callers hear Spanish.</p>
+          <div class="hero-actions">
+            <a class="b b-primary b-lg" href="/login?mode=signup&amp;type=shop">Answer my calls <svg><use href="#i-arrow"/></svg></a>
+            <a class="b b-line b-lg" href="#demo" id="playDemo"><svg><use href="#i-play"/></svg> Hear a call</a>
+          </div>
+          <div class="hero-proof">
+            <span><svg><use href="#i-check"/></svg>Live in about 10 minutes</span>
+            <span><svg><use href="#i-check"/></svg>Keeps your existing number</span>
+            <span><svg><use href="#i-check"/></svg>Books straight into Jobber</span>
+          </div>
         </div>
-        <aside class="m-card">
-          <p class="tiny muted">Example transcript</p>
-          <p style="margin-top:10px"><strong>Caller.</strong> No hay calefacción. Hace mucho frío.</p>
-          <p style="margin-top:8px"><strong>Receptionist.</strong> Lo paso ahora con el dueño.</p>
-          <p style="margin-top:12px"><span class="pill bad"><span class="d"></span>Transferred · 2:14 am</span></p>
-        </aside>
+
+        <div class="demo" id="demo">
+          <div class="demo-tabs" role="tablist" aria-label="Example calls">
+            <button role="tab" aria-selected="true" data-s="0"><span class="dt" style="background:#12a150"></span>Routine job</button>
+            <button role="tab" aria-selected="false" data-s="1"><span class="dt" style="background:#e5383b"></span>2 a.m. emergency</button>
+            <button role="tab" aria-selected="false" data-s="2"><span class="dt" style="background:#2563eb"></span>En español</button>
+          </div>
+          <div class="phone" aria-label="Animated example of a phone call handled by BookedLine">
+            <div class="screen">
+              <div class="notch"></div>
+              <div class="toast" id="toast" role="status"><div class="ti" id="toastIcon"></div><div><b id="toastT"></b><span id="toastS"></span></div></div>
+              <div class="call-head">
+                <div class="who" id="callWho">Pine Street Plumbing</div>
+                <div class="meta"><span class="rec"><span class="pulse"></span>On call</span><span id="callTime">00:00</span></div>
+                <div class="wave" id="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+              </div>
+              <div class="feed" id="feed" aria-live="polite"></div>
+            </div>
+          </div>
+          <div class="float-card fc-1"><div class="fi ic-g"><svg><use href="#i-cal"/></svg></div><div><b>Job booked</b><span>Water heater · Tue 9–11</span></div></div>
+          <div class="float-card fc-2"><div class="fi ic-r"><svg><use href="#i-bolt"/></svg></div><div><b>Emergency transferred</b><span>Owner's cell · 2:14 a.m.</span></div></div>
+        </div>
       </div>
     </section>
 
-    <section class="m-wrap m-section" id="pricing">
-      <p class="m-kicker">Pricing for agencies</p>
-      <h2>Example plans. Nothing is billed yet.</h2>
-      <p class="ph-note">Placeholder prices for the sales page. Per-client billing is not connected and no card is charged.</p>
-      <div class="price-grid">
-        <article class="m-card">
-          <h3>Studio</h3>
-          <p class="price">$299 <span>/ month</span></p>
-          <p>Up to 5 client shops. Your brand on the login, dashboard, and texts. Shared phone and AI keys.</p>
-        </article>
-        <article class="m-card">
-          <h3>Network</h3>
-          <p class="price">$799 <span>/ month</span></p>
-          <p>Unlimited shops on this page’s example. A custom domain, client switcher, and the same receptionist.</p>
-        </article>
+    <!-- INTEGRATIONS -->
+    <section class="strip" aria-label="Integrations">
+      <div class="wrap">
+        <p>Plugs into the tools you already run on</p>
+        <ul>
+          <li><svg><use href="#i-cal"/></svg>Jobber</li>
+          <li><svg><use href="#i-phone"/></svg>Twilio</li>
+          <li><svg><use href="#i-bolt"/></svg>OpenAI Realtime</li>
+          <li><svg><use href="#i-layers"/></svg>GoHighLevel</li>
+        </ul>
       </div>
     </section>
 
-    <section class="m-wrap m-section faq">
-      <h2>Questions</h2>
-      <details>
-        <summary>Do my clients see BookedLine?</summary>
-        <p>No. After you set a name, colors, and optional logo, their login, dashboard, forms, and texts use that brand.</p>
-      </details>
-      <details>
-        <summary>Who pays for Twilio and OpenAI?</summary>
-        <p>You can store those keys once on the agency. A shop can still paste its own. The shop’s keys are used when they exist.</p>
-      </details>
-      <details>
-        <summary>What counts as an emergency?</summary>
-        <p>No heat, a furnace that’s out, a burst pipe, active flooding, a sewage backup, a gas smell, or carbon monoxide. The transfer does not wait for business hours.</p>
-      </details>
-      <details>
-        <summary>Is the price real?</summary>
-        <p>Not yet. The numbers above are placeholders so the page has a shape. Billing in the app is a stub.</p>
-      </details>
+    <!-- PROBLEM -->
+    <section class="sec">
+      <div class="wrap">
+        <div class="sec-head rv">
+          <p class="tag">The problem</p>
+          <h2>A ringing phone you can't answer is a job going to the next shop.</h2>
+          <p class="sub">Homeowners with a leak don't leave voicemails. They call the next plumber on the list. BookedLine picks up these calls:</p>
+        </div>
+        <div class="pain">
+          <article class="rv">
+            <p class="time">Tuesday · 10:42 a.m.</p>
+            <h3>You're on a job</h3>
+            <p>Your hands are full and your crew is out. A new customer wants a water heater quote.</p>
+            <p class="out"><svg><use href="#i-check"/></svg>BookedLine takes the details, books a window in Jobber and texts you to confirm.</p>
+          </article>
+          <article class="rv">
+            <p class="time">Saturday · 2:14 a.m.</p>
+            <h3>A pipe bursts</h3>
+            <p>Water on the kitchen floor. They need someone now, not on Monday morning.</p>
+            <p class="out"><svg><use href="#i-check"/></svg>It recognizes the emergency and transfers the call to your cell right away.</p>
+          </article>
+          <article class="rv">
+            <p class="time">Thursday · 6:05 p.m.</p>
+            <h3>The caller speaks Spanish</h3>
+            <p>"No hay calefacción." Most answering services lose this customer at hello.</p>
+            <p class="out"><svg><use href="#i-check"/></svg>It switches to Spanish automatically and finishes the call in Spanish.</p>
+          </article>
+        </div>
+
+        <!-- CALCULATOR -->
+        <div class="calc rv" id="calc">
+          <div class="calc-in">
+            <div>
+              <p class="tag" style="color:#f0a04b">Missed-call calculator</p>
+              <h3 style="font:800 30px/1.1 var(--display);letter-spacing:-.03em;margin-top:12px">What are unanswered calls costing you?</h3>
+            </div>
+            <div class="slider">
+              <label for="cMissed">Calls you miss per week <output id="oMissed">6</output></label>
+              <input id="cMissed" type="range" min="1" max="40" value="6">
+            </div>
+            <div class="slider">
+              <label for="cValue">Average job value <output id="oValue">$350</output></label>
+              <input id="cValue" type="range" min="100" max="3000" step="50" value="350">
+            </div>
+            <div class="slider">
+              <label for="cRate">Missed callers who would have booked <output id="oRate">40%</output></label>
+              <input id="cRate" type="range" min="10" max="90" step="5" value="40">
+            </div>
+          </div>
+          <div class="calc-out">
+            <p class="k">Revenue walking out the door, every month</p>
+            <p class="big" id="cMonth">$3,640</p>
+            <p class="yr">That's <b id="cYear">$43,680</b> a year.</p>
+            <p class="note">Calculated from your numbers above: missed calls × 4.33 weeks × job value × booking rate.</p>
+            <a class="b b-primary" href="/login?mode=signup&amp;type=shop">Stop missing these calls <svg><use href="#i-arrow"/></svg></a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- HOW -->
+    <section class="sec" id="how" style="padding-top:0">
+      <div class="wrap">
+        <div class="sec-head center rv">
+          <p class="tag">How it works</p>
+          <h2>Set up in about ten minutes. No IT person needed.</h2>
+        </div>
+        <div class="steps">
+          <article class="step rv"><div class="n">1</div><h3>Tell it about your shop</h3><p>Enter your hours, service area, the jobs you take and the cell that should ring for emergencies. We fill in sensible defaults for everything else.</p><span class="chip">Hours · Services · Emergency cell</span></article>
+          <article class="step rv"><div class="n">2</div><h3>Connect Jobber and your number</h3><p>Connect Jobber in one click. Forward your shop line or attach a Twilio number, and the receptionist starts answering.</p><span class="chip">Jobber OAuth · Call forwarding</span></article>
+          <article class="step rv"><div class="n">3</div><h3>Reply YES and get back to work</h3><p>Each booking comes to you as a short text. Reply YES to confirm it. Calls, transcripts and jobs all show up in one dashboard.</p><span class="chip">SMS summary → YES → Confirmed</span></article>
+        </div>
+      </div>
+    </section>
+
+    <!-- FEATURES -->
+    <section class="sec" id="features" style="padding-top:0">
+      <div class="wrap">
+        <div class="sec-head rv">
+          <p class="tag">Features</p>
+          <h2>Like a receptionist who knows the trade.</h2>
+          <p class="sub">It knows the difference between a dripping faucet and a flooded basement, and treats each one accordingly.</p>
+        </div>
+        <div class="bento">
+          <article class="tile t-a rv">
+            <div class="ic ic-n"><svg><use href="#i-bolt"/></svg></div>
+            <h3>Emergencies go to your cell at any hour</h3>
+            <p>When a caller mentions no heat, a burst pipe, flooding, a gas smell or carbon monoxide, the server transfers the call to your cell. The AI doesn't get to decide, and it doesn't wait for business hours.</p>
+            <div class="mini-log">
+              <div><span><b>Burst pipe</b> · Maple Ave</span><span class="pill p-red">Transferred</span></div>
+              <div><span><b>No heat</b> · elderly resident</span><span class="pill p-red">Transferred</span></div>
+              <div><span><b>Leaky faucet</b> · Oak St</span><span class="pill p-green">Booked Thu 1–3</span></div>
+            </div>
+          </article>
+          <article class="tile t-b rv">
+            <div class="ic ic-b"><svg><use href="#i-msg"/></svg></div>
+            <h3>Confirm jobs with a text</h3>
+            <p>You get a summary text for every booking. Reply YES and the job is confirmed.</p>
+            <div class="sms">
+              <div class="bub in">New job: Water heater leak, 12 Oak St, Tue 9–11. Reply YES to confirm.</div>
+              <div class="bub outb">YES</div>
+            </div>
+          </article>
+          <article class="tile t-c rv">
+            <div class="ic ic-g"><svg><use href="#i-cal"/></svg></div>
+            <h3>Books straight into Jobber</h3>
+            <p>The receptionist creates the client and the job for the window the caller picked. Nobody has to type it in again.</p>
+          </article>
+          <article class="tile t-d rv">
+            <div class="ic ic-o"><svg><use href="#i-globe"/></svg></div>
+            <h3>Speaks Spanish</h3>
+            <p>Callers don't have to press 2 for Spanish. It hears Spanish and switches on its own.</p>
+            <div class="lang"><span>English</span><span class="on">Español</span></div>
+          </article>
+          <article class="tile t-e rv">
+            <div class="ic ic-r"><svg><use href="#i-missed"/></svg></div>
+            <h3>Missed-call text-back</h3>
+            <p>If a call drops, the caller gets a text from your shop number within seconds.</p>
+          </article>
+          <article class="tile t-f rv">
+            <div class="ic ic-o"><svg><use href="#i-moon"/></svg></div>
+            <h3>Nights, weekends and holidays</h3>
+            <p>It answers on Christmas morning and during the Sunday game. Your hours decide what gets booked. Emergencies always get through to you.</p>
+          </article>
+          <article class="tile t-g rv">
+            <div class="ic ic-g"><svg><use href="#i-shield"/></svg></div>
+            <h3>Every call recorded and summarized</h3>
+            <p>You can read the full transcript, the outcome and what was booked. See exactly what your customer said.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- DASHBOARD -->
+    <section class="sec dash-sec">
+      <div class="wrap">
+        <div class="sec-head center rv">
+          <p class="tag" style="color:#f0a04b">The dashboard</p>
+          <h2>Your whole day on one screen.</h2>
+          <p class="sub">See calls, bookings, emergencies and texts as they happen, then get back to the job.</p>
+        </div>
+        <div class="dash rv" aria-label="Preview of the BookedLine dashboard with sample data">
+          <div class="dash-bar"><i></i><i></i><i></i><span class="url">app.bookedline.com/today</span></div>
+          <div class="dash-body">
+            <nav class="dash-side" aria-hidden="true">
+              <div class="bn"><i></i>Pine Street Plumbing</div>
+              <a class="on"><svg><use href="#i-home"/></svg>Today</a>
+              <a><svg><use href="#i-phone"/></svg>Calls</a>
+              <a><svg><use href="#i-msg"/></svg>Texts</a>
+              <a><svg><use href="#i-cal"/></svg>Bookings</a>
+              <a><svg><use href="#i-users"/></svg>Leads</a>
+              <a><svg><use href="#i-gear"/></svg>Settings</a>
+            </nav>
+            <div class="dash-main">
+              <div class="hd"><h4>Good morning, Dave</h4><span>Today · Tuesday</span></div>
+              <div class="kpis">
+                <div class="kpi"><div class="l">Calls answered</div><div class="v" data-count="23">23</div><div class="d">0 missed</div></div>
+                <div class="kpi"><div class="l">Jobs booked</div><div class="v" data-count="9">9</div><div class="d">7 confirmed</div></div>
+                <div class="kpi"><div class="l">Emergencies</div><div class="v" data-count="2">2</div><div class="d">Both transferred</div></div>
+                <div class="kpi"><div class="l">Texts sent</div><div class="v" data-count="14">14</div><div class="d">3 text-backs</div></div>
+              </div>
+              <div class="rows">
+                <div class="row"><span class="t">9:14</span><b>Maria Lopez</b><span class="c">Water heater leaking, not urgent</span><span class="pill p-green">Booked Tue 9–11</span></div>
+                <div class="row"><span class="t">8:52</span><b>Jim Carter</b><span class="c">Basement flooding, burst line</span><span class="pill p-red">Transferred</span></div>
+                <div class="row"><span class="t">8:31</span><b>Ana Ruiz</b><span class="c">Calefacción no funciona · Español</span><span class="pill p-blue">Booked Wed 8–10</span></div>
+                <div class="row"><span class="t">7:58</span><b>(555) 014-2290</b><span class="c">Call dropped before greeting</span><span class="pill p-orange">Text-back sent</span></div>
+                <div class="row"><span class="t">7:40</span><b>Tom Becker</b><span class="c">AC tune-up quote</span><span class="pill p-green">Booked Fri 1–3</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="sample">Example data. This is what a shop's Today screen looks like.</p>
+      </div>
+    </section>
+
+    <!-- AGENCIES -->
+    <section class="sec" id="agencies">
+      <div class="wrap wl">
+        <div class="rv">
+          <p class="tag">For marketing agencies</p>
+          <h2>Resell it under your own name.</h2>
+          <p class="sub">BookedLine is fully white-label. Your clients see your logo, your colors and your domain. The BookedLine name never appears.</p>
+          <ul>
+            <li><svg><use href="#i-check"/></svg><span><b>Your brand everywhere.</b> Login page, dashboard, lead forms and SMS all carry your brand.</span></li>
+            <li><svg><use href="#i-check"/></svg><span><b>One login, every client.</b> Switch between shops, read their calls and manage setup from a single console.</span></li>
+            <li><svg><use href="#i-check"/></svg><span><b>Shared keys.</b> Store Twilio and OpenAI keys once at the agency level. A shop can override them if it needs to.</span></li>
+            <li><svg><use href="#i-check"/></svg><span><b>Fits GoHighLevel.</b> Works alongside the stack your agency already uses.</span></li>
+          </ul>
+          <div class="hero-actions"><a class="b b-dark b-lg" href="/login?mode=signup&amp;type=agency">Start an agency account <svg><use href="#i-arrow"/></svg></a></div>
+        </div>
+        <div class="brander rv" aria-label="Try white-labeling">
+          <div class="ctl">
+            <input type="text" id="wlName" value="Summit Growth Co." maxlength="28" aria-label="Your agency name">
+            <div class="sw" role="group" aria-label="Brand color">
+              <button type="button" style="background:#dc790a" data-c="#dc790a" aria-pressed="true" aria-label="Orange"></button>
+              <button type="button" style="background:#2563eb" data-c="#2563eb" aria-pressed="false" aria-label="Blue"></button>
+              <button type="button" style="background:#12a150" data-c="#12a150" aria-pressed="false" aria-label="Green"></button>
+              <button type="button" style="background:#7c3aed" data-c="#7c3aed" aria-pressed="false" aria-label="Purple"></button>
+              <button type="button" style="background:#151b2a" data-c="#151b2a" aria-pressed="false" aria-label="Black"></button>
+            </div>
+          </div>
+          <div class="prev" id="wlPrev">
+            <div class="prev-top"><span class="m" id="wlMark">S</span><b id="wlTitle">Summit Growth Co.</b></div>
+            <div class="prev-in">
+              <div class="greet">"Thanks for calling Pine Street Plumbing, this is the <b id="wlGreet">Summit Growth Co.</b> receptionist. How can I help?"</div>
+              <div class="row2">
+                <div class="box"><div class="l">Calls this week</div><div class="v">142</div></div>
+                <div class="box"><div class="l">Jobs booked</div><div class="v">58</div></div>
+              </div>
+              <div class="prev-btn">Open client dashboard</div>
+            </div>
+          </div>
+          <p class="fine" style="margin-top:14px">Type a name and pick a color to see your brand applied.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- PRICING -->
+    <section class="sec" id="pricing" style="padding-top:0">
+      <div class="wrap">
+        <div class="sec-head center rv">
+          <p class="tag">Pricing</p>
+          <h2>Cheaper than a part-time receptionist.</h2>
+          <p class="sub">Simple monthly plans with no long contract. Cancel anytime.</p>
+        </div>
+        <div class="plans">
+          <article class="plan rv">
+            <h3>Shop</h3>
+            <p class="who">For a single plumbing or HVAC business</p>
+            <p class="amt">$149<span> /month</span></p>
+            <ul>
+              <li><svg><use href="#i-check"/></svg>24/7 AI answering</li>
+              <li><svg><use href="#i-check"/></svg>Emergency transfer to your cell</li>
+              <li><svg><use href="#i-check"/></svg>Jobber booking + YES texts</li>
+              <li><svg><use href="#i-check"/></svg>English &amp; Spanish</li>
+              <li><svg><use href="#i-check"/></svg>Missed-call text-back</li>
+            </ul>
+            <a class="b b-line" href="/login?mode=signup&amp;type=shop">Start with Shop</a>
+          </article>
+          <article class="plan pop rv">
+            <span class="badge">Most popular</span>
+            <h3>Agency Studio</h3>
+            <p class="who">For agencies with up to 5 client shops</p>
+            <p class="amt">$299<span> /month</span></p>
+            <ul>
+              <li><svg><use href="#i-check"/></svg>Everything in Shop, for every client</li>
+              <li><svg><use href="#i-check"/></svg>Your logo, colors &amp; name</li>
+              <li><svg><use href="#i-check"/></svg>Client switcher console</li>
+              <li><svg><use href="#i-check"/></svg>Shared Twilio &amp; AI keys</li>
+              <li><svg><use href="#i-check"/></svg>Branded lead forms</li>
+            </ul>
+            <a class="b b-primary" href="/login?mode=signup&amp;type=agency">Start Studio</a>
+          </article>
+          <article class="plan rv">
+            <h3>Agency Network</h3>
+            <p class="who">For agencies scaling past 5 shops</p>
+            <p class="amt">$799<span> /month</span></p>
+            <ul>
+              <li><svg><use href="#i-check"/></svg>Unlimited client shops</li>
+              <li><svg><use href="#i-check"/></svg>Custom domain</li>
+              <li><svg><use href="#i-check"/></svg>Full white-label, no BookedLine anywhere</li>
+              <li><svg><use href="#i-check"/></svg>Priority onboarding</li>
+              <li><svg><use href="#i-check"/></svg>Everything in Studio</li>
+            </ul>
+            <a class="b b-line" href="/login?mode=signup&amp;type=agency">Talk to us</a>
+          </article>
+        </div>
+        <p class="fine">Phone minutes and AI usage are billed through your own Twilio and OpenAI accounts.</p>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="sec" style="padding-top:0">
+      <div class="wrap faq-grid">
+        <div class="rv">
+          <p class="tag">FAQ</p>
+          <h2>Questions shop owners ask us.</h2>
+        </div>
+        <div class="faq rv">
+          <details open><summary>Will callers know they're talking to AI?</summary><p>The voice sounds natural and the receptionist speaks like a calm, experienced dispatcher. Emergencies are never left with the AI. They're always put straight through to you.</p></details>
+          <details><summary>What counts as an emergency?</summary><p>No heat, a furnace that's out, a burst pipe, active flooding, a sewage backup, a gas smell or carbon monoxide, in English or Spanish. The transfer happens at any hour, including nights and weekends.</p></details>
+          <details><summary>Do I need to change my phone number?</summary><p>No. Forward your existing shop line, or attach a Twilio number you already own. Customers keep calling the number they already know.</p></details>
+          <details><summary>What if I don't use Jobber?</summary><p>Bookings are still captured in your dashboard and texted to you. Jobber is optional and only saves you from entering the job yourself.</p></details>
+          <details><summary>I run an agency. Will my clients see BookedLine?</summary><p>No. Once you set a name, colors and an optional logo and domain, everything your clients see uses your brand.</p></details>
+        </div>
+      </div>
+    </section>
+
+    <!-- CTA -->
+    <section class="cta">
+      <div class="wrap">
+        <div class="cta-box rv">
+          <h2>Your next customer is calling right now.</h2>
+          <p>Have BookedLine answering your line before the next call comes in.</p>
+          <div class="hero-actions">
+            <a class="b b-dark b-lg" href="/login?mode=signup&amp;type=shop">Get started <svg><use href="#i-arrow"/></svg></a>
+            <a class="b b-wl b-line b-lg" href="#demo">Hear a call again</a>
+          </div>
+        </div>
+      </div>
     </section>
   </main>
-  <footer class="m-wrap m-foot">
-    <span>BookedLine</span>
-    <span>White-label AI receptionist for HVAC and plumbing.</span>
-    <a href="/login">Log in</a>
+
+  <footer class="foot">
+    <div class="wrap">
+      <a class="logo" href="/"><img src="/logo.svg" alt="" width="34" height="34"><span class="wm">Booked<em>Line</em></span></a>
+      <p>The AI receptionist for plumbing &amp; HVAC.</p>
+      <nav aria-label="Footer"><a href="#features">Features</a><a href="#agencies">Agencies</a><a href="#pricing">Pricing</a><a href="/login">Log in</a></nav>
+    </div>
   </footer>
-  <script>
-    document.getElementById('themeBtn').onclick = () => {
-      const cur = window.VAFTheme.get();
-      const next = (document.documentElement.dataset.theme === 'dark') ? 'light' : 'dark';
-      window.VAFTheme.set(cur === 'system' ? next : (cur === 'dark' ? 'light' : 'dark'));
-    };
-  </script>
+  <script src="/site.js"></script>
 </body>
 </html>
