@@ -43,125 +43,166 @@
     rv.forEach(function (el, i) { el.style.transitionDelay = (i % 3) * 70 + 'ms'; io.observe(el); });
   } else rv.forEach(function (el) { el.classList.add('in'); });
 
-  // ---------- Phone demo (home page only) ----------
+  // ---------- Call console demo (home page only) ----------
   if ($('demo')) (function () {
-  var ICONS = {
-    cal: '<svg><use href="#i-cal"/></svg>',
-    bolt: '<svg><use href="#i-bolt"/></svg>',
-    msg: '<svg><use href="#i-msg"/></svg>',
-    globe: '<svg><use href="#i-globe"/></svg>'
-  };
-  var SCENES = [
-    {
-      who: 'Pine Street Plumbing',
-      lines: [
-        ['ai', 'Thanks for calling Pine Street Plumbing. How can I help?'],
-        ['caller', 'Hi, my water heater is leaking a little. Not an emergency, but can someone come Tuesday morning?'],
-        ['ai', 'Sure. I have Tuesday between 9 and 11. What\'s the address?'],
-        ['caller', '12 Oak Street.'],
-        ['ai', 'Got it, 12 Oak Street, Tuesday 9 to 11. I\'m sending that to Dave to confirm now.'],
-        ['sys ok', 'book_job → Jobber · Water heater · Tue 9–11'],
-        ['toast', '#12a150', 'cal', 'Booked in Jobber', 'Maria Lopez · Tue 9–11 · 12 Oak St'],
-        ['sys', 'SMS → owner · reply YES to confirm'],
-        ['toast', '#2563eb', 'msg', 'Dave replied YES', 'Job confirmed · customer notified']
-      ]
-    },
-    {
-      who: 'Pine Street Plumbing · 2:14 a.m.',
-      lines: [
-        ['ai', 'Pine Street Plumbing, how can I help?'],
-        ['caller', 'A pipe just burst in my basement. There\'s water everywhere!'],
-        ['sys bad', 'EMERGENCY detected · "burst" · "water everywhere"'],
-        ['ai', 'That\'s an emergency. I\'m connecting you to the owner right now. Please stay on the line.'],
-        ['toast', '#e5383b', 'bolt', 'Transferring to owner', 'Dave\'s cell · ringing…'],
-        ['sys ok', 'Transferred · connected in 4s'],
-        ['toast', '#12a150', 'bolt', 'Emergency handled', 'Owner connected at 2:14 a.m.']
-      ]
-    },
-    {
-      who: 'Comfort Air HVAC',
-      lines: [
-        ['ai', 'Thanks for calling Comfort Air. How can I help?'],
-        ['caller', 'Hola, la calefacción no funciona desde ayer.'],
-        ['sys', 'Spanish detected · switching language'],
-        ['ai', 'Claro, con gusto le ayudo. ¿Hay alguien en casa con frío extremo o es posible esperar a mañana?'],
-        ['caller', 'Podemos esperar a mañana por la mañana.'],
-        ['ai', 'Perfecto. Mañana de 8 a 10. Le envío la confirmación por mensaje.'],
-        ['toast', '#2563eb', 'globe', 'Reservado en español', 'Ana Ruiz · Wed 8–10']
-      ]
+    // Each scene: who is calling, the outcome steps, and a script.
+    // Script items: ['ai'|'caller', text] are spoken lines; ['step', n] ticks outcome step n;
+    // ['sys', text, tone] is a system event line in the transcript; ['status', key, label] updates the header chip.
+    var SCENES = [
+      {
+        av: 'ML', name: 'Maria Lopez', meta: 'Pine Street Plumbing · Tue 9:14 a.m.',
+        steps: ['Answered on first ring', 'Details captured', 'Booked in Jobber · Tue 9–11', 'Owner replied YES'],
+        script: [
+          ['step', 0],
+          ['ai', 'Thanks for calling Pine Street Plumbing. How can I help?'],
+          ['caller', 'My water heater is leaking a little. Not an emergency, but can someone come Tuesday morning?'],
+          ['ai', 'Sure. I have Tuesday between 9 and 11. What’s the address?'],
+          ['caller', '12 Oak Street.'],
+          ['step', 1],
+          ['ai', 'Got it. I’ve booked Tuesday 9 to 11 and sent it to Dave to confirm.'],
+          ['sys', 'book_job → Jobber · Water heater · Tue 9–11', 'ok'],
+          ['step', 2],
+          ['status', 'ok', 'Booked'],
+          ['sys', 'SMS from owner: “YES”', 'ok'],
+          ['step', 3]
+        ]
+      },
+      {
+        av: 'JC', name: 'Jim Carter', meta: 'Pine Street Plumbing · Sat 2:14 a.m.',
+        steps: ['Answered on first ring', 'Emergency detected', 'Transferred to owner’s cell', 'Owner connected in 4s'],
+        script: [
+          ['step', 0],
+          ['ai', 'Pine Street Plumbing, how can I help?'],
+          ['caller', 'A pipe just burst in my basement. There’s water everywhere!'],
+          ['sys', 'Emergency matched: “burst”, “water everywhere”', 'bad'],
+          ['step', 1],
+          ['status', 'bad', 'Emergency'],
+          ['ai', 'I’m connecting you to the owner right now. Please stay on the line.'],
+          ['sys', 'Transferring → owner’s cell', 'bad'],
+          ['step', 2],
+          ['status', 'ok', 'Transferred'],
+          ['step', 3]
+        ]
+      },
+      {
+        av: 'AR', name: 'Ana Ruiz', meta: 'Comfort Air HVAC · Thu 6:05 p.m.',
+        steps: ['Answered on first ring', 'Spanish detected, switched', 'Booked in Jobber · Wed 8–10', 'Confirmation texted'],
+        script: [
+          ['step', 0],
+          ['ai', 'Thanks for calling Comfort Air. How can I help?'],
+          ['caller', 'Hola, la calefacción no funciona desde ayer.'],
+          ['sys', 'Spanish detected · switching language', 'info'],
+          ['step', 1],
+          ['ai', 'Claro, con gusto le ayudo. ¿Podemos ir mañana de 8 a 10?'],
+          ['caller', 'Sí, perfecto.'],
+          ['ai', 'Listo. Le envío la confirmación por mensaje.'],
+          ['step', 2],
+          ['status', 'ok', 'Booked'],
+          ['step', 3]
+        ]
+      }
+    ];
+
+    var tx = $('ccTx'), stepsEl = $('ccSteps'), canvas = $('ccWave');
+    var tabs = document.querySelectorAll('.cc-tabs button');
+    var run = 0, scene = 0, auto = true, timer = null, clockT = null, secs = 0;
+    var speaker = null; // 'ai' | 'caller' | null
+
+    function wait(ms) { return new Promise(function (r) { timer = setTimeout(r, reduce ? 0 : ms); }); }
+    function setStatus(k, label) { $('ccStatus').dataset.k = k; $('ccStatusT').textContent = label; }
+    function setSpeaker(who) {
+      speaker = who;
+      $('ccSpeaker').textContent = who === 'ai' ? 'Receptionist speaking' : who === 'caller' ? 'Caller speaking' : 'Listening';
+      $('ccSpeaker').dataset.k = who || '';
     }
-  ];
 
-  var feed = $('feed'), wave = $('wave'), toast = $('toast');
-  var run = 0, scene = 0, timer = null, clock = null, secs = 0, auto = true;
+    // Waveform: mirrored bars, eased toward a target amplitude that depends on who is speaking.
+    var ctx = canvas.getContext('2d'), amp = 0, phase = 0, dpr = Math.min(window.devicePixelRatio || 1, 2);
+    function sizeCanvas() {
+      var r = canvas.getBoundingClientRect();
+      canvas.width = Math.round(r.width * dpr); canvas.height = Math.round(r.height * dpr);
+    }
+    function draw() {
+      var w = canvas.width, h = canvas.height, bars = 56, gap = w / bars, bw = Math.max(2 * dpr, gap * 0.45);
+      var target = speaker ? 1 : 0.06;
+      amp += (target - amp) * 0.12; phase += 0.09;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = speaker === 'caller' ? '#7c8699' : '#dc790a';
+      for (var i = 0; i < bars; i++) {
+        var x = i * gap + (gap - bw) / 2;
+        var env = Math.sin(Math.PI * (i + 0.5) / bars); // taper the ends
+        var n = Math.sin(i * 0.55 + phase) * 0.5 + Math.sin(i * 0.23 - phase * 1.7) * 0.35 + Math.sin(i * 1.3 + phase * 2.3) * 0.15;
+        var bh = Math.max(2 * dpr, (0.15 + Math.abs(n)) * env * amp * h * 0.9);
+        var y = (h - bh) / 2, rr = bw / 2;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(x, y, bw, bh, rr); else ctx.rect(x, y, bw, bh);
+        ctx.fill();
+      }
+      if (!reduce) requestAnimationFrame(draw);
+    }
 
-  function wait(ms) { return new Promise(function (r) { timer = setTimeout(r, reduce ? 0 : ms); }); }
-  function el(cls, html) { var d = document.createElement('div'); d.className = 'msg ' + cls; d.innerHTML = html; return d; }
-  function trim() { while (feed.children.length > 7) feed.removeChild(feed.firstChild); }
-  function showToast(color, icon, t, s) {
-    $('toastIcon').style.background = color; $('toastIcon').innerHTML = ICONS[icon];
-    $('toastT').textContent = t; $('toastS').textContent = s;
-    toast.classList.add('show');
-  }
+    function renderSteps(list) {
+      stepsEl.innerHTML = list.map(function (t) { return '<li><i></i><span>' + t + '</span></li>'; }).join('');
+    }
+    function tickStep(n) { var li = stepsEl.children[n]; if (li) li.classList.add('done'); }
+    function trim() { while (tx.children.length > 4) tx.removeChild(tx.firstChild); }
 
-  async function play(i) {
-    var my = ++run;
-    scene = i;
-    clearTimeout(timer); clearInterval(clock);
-    pick.value = String(i);
-    feed.innerHTML = ''; toast.classList.remove('show');
-    $('callWho').textContent = SCENES[i].who;
-    secs = 0; $('callTime').textContent = '00:00';
-    clock = setInterval(function () { secs++; $('callTime').textContent = '00:' + String(secs).padStart(2, '0'); }, 1000);
-    var lines = SCENES[i].lines;
-    await wait(500);
-    for (var k = 0; k < lines.length; k++) {
+    async function speak(who, text, my) {
+      setSpeaker(who);
+      var row = document.createElement('div');
+      row.className = 'cc-line ' + who;
+      row.innerHTML = '<span class="cc-who-l">' + (who === 'ai' ? 'Receptionist' : 'Caller') + '</span><p></p>';
+      tx.appendChild(row); trim();
+      var p = row.querySelector('p'), words = text.split(' ');
+      if (reduce) p.textContent = text;
+      else for (var i = 0; i < words.length; i++) {
+        if (my !== run) return;
+        var s = document.createElement('span'); s.textContent = (i ? ' ' : '') + words[i]; p.appendChild(s);
+        await wait(who === 'ai' ? 95 : 110);
+      }
+      setSpeaker(null);
+      await wait(650);
+    }
+
+    async function play(i) {
+      var my = ++run, S = SCENES[i];
+      scene = i; clearTimeout(timer); clearInterval(clockT);
+      tabs.forEach(function (b, k) { b.setAttribute('aria-selected', k === i ? 'true' : 'false'); });
+      $('ccAv').textContent = S.av; $('ccName').textContent = S.name; $('ccMeta').textContent = S.meta;
+      setStatus('live', 'Live'); setSpeaker(null); tx.innerHTML = ''; renderSteps(S.steps);
+      secs = 0; $('ccTime').textContent = '0:00';
+      clockT = setInterval(function () { secs++; $('ccTime').textContent = Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0'); }, 1000);
+      await wait(400);
+      for (var k = 0; k < S.script.length; k++) {
+        if (my !== run) return;
+        var L = S.script[k];
+        if (L[0] === 'step') { tickStep(L[1]); await wait(250); }
+        else if (L[0] === 'status') setStatus(L[1], L[2]);
+        else if (L[0] === 'sys') {
+          var r = document.createElement('div'); r.className = 'cc-sys ' + (L[2] || ''); r.textContent = L[1];
+          tx.appendChild(r); trim(); await wait(700);
+        } else await speak(L[0], L[1], my);
+      }
+      clearInterval(clockT);
       if (my !== run) return;
-      var L = lines[k];
-      if (L[0] === 'toast') {
-        showToast(L[1], L[2], L[3], L[4]);
-        await wait(2200); if (my !== run) return;
-        toast.classList.remove('show');
-        await wait(500);
-        continue;
-      }
-      var who = L[0];
-      if (who === 'ai' || who === 'caller') {
-        var label = who === 'ai' ? 'Receptionist' : 'Caller';
-        var t = el(who, '<small>' + label + '</small><span class="typing"><i></i><i></i><i></i></span>');
-        feed.appendChild(t); trim();
-        wave.classList.toggle('on', who === 'ai');
-        await wait(Math.min(1600, 500 + L[1].length * 14)); if (my !== run) return;
-        t.innerHTML = '<small>' + label + '</small>' + L[1];
-        wave.classList.remove('on');
-        await wait(900 + L[1].length * 18);
-      } else {
-        feed.appendChild(el(who, L[1])); trim();
-        await wait(1100);
-      }
+      await wait(3200);
+      if (auto && my === run) play((i + 1) % SCENES.length);
     }
-    clearInterval(clock);
-    if (my !== run) return;
-    await wait(2600);
-    if (auto && my === run) play((i + 1) % SCENES.length);
-  }
 
-  var pick = $('scenePick');
-  pick.addEventListener('change', function () { auto = false; play(+pick.value); });
-  $('sceneGo').addEventListener('click', function () { auto = false; play(+pick.value); });
-  document.querySelectorAll('[data-scene]').forEach(function (a) {
-    a.addEventListener('click', function () { auto = false; play(+a.dataset.scene); });
-  });
-  // Start when the phone is visible
-  // /?call=es#demo (from the announcement bar) starts on the Spanish call
-  var first = { es: 2, emergency: 1 }[new URLSearchParams(location.search).get('call')] || 0;
-  if (first) auto = false;
-  var started = false;
-  var startDemo = function () { if (!started) { started = true; play(first); } };
-  if ('IntersectionObserver' in window) {
-    new IntersectionObserver(function (es, o) { if (es[0].isIntersecting) { startDemo(); o.disconnect(); } }).observe($('demo'));
-  } else startDemo();
-  $('playDemo').addEventListener('click', function () { auto = true; play(scene); });
+    tabs.forEach(function (b) { b.addEventListener('click', function () { auto = false; play(+b.dataset.s); }); });
+    var hear = $('playDemo');
+    if (hear) hear.addEventListener('click', function () { auto = true; play(scene); });
+
+    // /?call=es#demo (from the announcement bar) starts on the Spanish call
+    var first = { es: 2, emergency: 1 }[new URLSearchParams(location.search).get('call')] || 0;
+    if (first) auto = false;
+    sizeCanvas(); window.addEventListener('resize', sizeCanvas);
+    draw();
+    var started = false;
+    var start = function () { if (!started) { started = true; play(first); } };
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(function (es, o) { if (es[0].isIntersecting) { start(); o.disconnect(); } }).observe($('demo'));
+    } else start();
   })();
 
   // ---------- Calculator (shops page) ----------
