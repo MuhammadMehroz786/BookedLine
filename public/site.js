@@ -43,149 +43,73 @@
     rv.forEach(function (el, i) { el.style.transitionDelay = (i % 3) * 70 + 'ms'; io.observe(el); });
   } else rv.forEach(function (el) { el.classList.add('in'); });
 
-  // ---------- Call console demo (home page only) ----------
+  // ---------- Hero phone (home page only) ----------
+  // Magic UI "iPhone" frame + a plain-JS port of Magic UI "AnimatedList": notifications are revealed one at a
+  // time, newest on top, each popping in with a spring scale while the others slide down.
   if ($('demo')) (function () {
-    // Each scene: who is calling, the outcome steps, and a script.
-    // Script items: ['ai'|'caller', text] are spoken lines; ['step', n] ticks outcome step n;
-    // ['sys', text, tone] is a system event line in the transcript; ['status', key, label] updates the header chip.
     var SCENES = [
       {
-        av: 'ML', name: 'Maria Lopez', meta: 'Pine Street Plumbing · Tue 9:14 a.m.',
-        steps: ['Answered on first ring', 'Details captured', 'Booked in Jobber · Tue 9–11', 'Owner replied YES'],
-        script: [
-          ['step', 0],
-          ['ai', 'Thanks for calling Pine Street Plumbing. How can I help?'],
-          ['caller', 'My water heater is leaking a little. Not an emergency, but can someone come Tuesday morning?'],
-          ['ai', 'Sure. I have Tuesday between 9 and 11. What’s the address?'],
-          ['caller', '12 Oak Street.'],
-          ['step', 1],
-          ['ai', 'Got it. I’ve booked Tuesday 9 to 11 and sent it to Dave to confirm.'],
-          ['sys', 'book_job → Jobber · Water heater · Tue 9–11', 'ok'],
-          ['step', 2],
-          ['status', 'ok', 'Booked'],
-          ['sys', 'SMS from owner: “YES”', 'ok'],
-          ['step', 3]
+        date: 'Tuesday, December 1', time: '9:14',
+        items: [
+          { icon: '📞', color: '#dc790a', name: 'BookedLine', when: 'now', text: 'Answered Maria Lopez · water heater leak, not urgent' },
+          { icon: '🗓️', color: '#12a150', name: 'New job booked', when: 'now', text: 'Tue 9–11 · 12 Oak St. Reply YES to confirm.' },
+          { icon: '💬', color: '#2563eb', name: 'You replied', when: 'now', text: 'YES' },
+          { icon: '✅', color: '#151b2a', name: 'Jobber', when: 'now', text: 'Job confirmed · Water heater repair · Tue 9–11' }
         ]
       },
       {
-        av: 'JC', name: 'Jim Carter', meta: 'Pine Street Plumbing · Sat 2:14 a.m.',
-        steps: ['Answered on first ring', 'Emergency detected', 'Transferred to owner’s cell', 'Owner connected in 4s'],
-        script: [
-          ['step', 0],
-          ['ai', 'Pine Street Plumbing, how can I help?'],
-          ['caller', 'A pipe just burst in my basement. There’s water everywhere!'],
-          ['sys', 'Emergency matched: “burst”, “water everywhere”', 'bad'],
-          ['step', 1],
-          ['status', 'bad', 'Emergency'],
-          ['ai', 'I’m connecting you to the owner right now. Please stay on the line.'],
-          ['sys', 'Transferring → owner’s cell', 'bad'],
-          ['step', 2],
-          ['status', 'ok', 'Transferred'],
-          ['step', 3]
+        date: 'Saturday, December 5', time: '2:14',
+        items: [
+          { icon: '🚨', color: '#e5383b', name: 'Emergency call', when: 'now', text: 'Jim Carter · burst pipe, basement flooding' },
+          { icon: '📲', color: '#dc790a', name: 'Transferring to you', when: 'now', text: 'BookedLine is connecting the caller to your cell' },
+          { icon: '✅', color: '#12a150', name: 'Connected in 4s', when: 'now', text: 'Transcript saved to your dashboard' }
         ]
       },
       {
-        av: 'AR', name: 'Ana Ruiz', meta: 'Comfort Air HVAC · Thu 6:05 p.m.',
-        steps: ['Answered on first ring', 'Spanish detected, switched', 'Booked in Jobber · Wed 8–10', 'Confirmation texted'],
-        script: [
-          ['step', 0],
-          ['ai', 'Thanks for calling Comfort Air. How can I help?'],
-          ['caller', 'Hola, la calefacción no funciona desde ayer.'],
-          ['sys', 'Spanish detected · switching language', 'info'],
-          ['step', 1],
-          ['ai', 'Claro, con gusto le ayudo. ¿Podemos ir mañana de 8 a 10?'],
-          ['caller', 'Sí, perfecto.'],
-          ['ai', 'Listo. Le envío la confirmación por mensaje.'],
-          ['step', 2],
-          ['status', 'ok', 'Booked'],
-          ['step', 3]
+        date: 'Thursday, December 3', time: '6:05',
+        items: [
+          { icon: '🇪🇸', color: '#2563eb', name: 'Call in Spanish', when: 'now', text: 'Ana Ruiz · la calefacción no funciona' },
+          { icon: '🗓️', color: '#12a150', name: 'New job booked', when: 'now', text: 'Wed 8–10 · booked in Spanish. Reply YES.' },
+          { icon: '💬', color: '#2563eb', name: 'You replied', when: 'now', text: 'YES' },
+          { icon: '✅', color: '#151b2a', name: 'Confirmation sent', when: 'now', text: 'Ana got her confirmation text in Spanish' }
         ]
       }
     ];
-
-    var tx = $('ccTx'), stepsEl = $('ccSteps'), canvas = $('ccWave');
-    var tabs = document.querySelectorAll('.cc-tabs button');
-    var run = 0, scene = 0, auto = true, timer = null, clockT = null, secs = 0;
-    var speaker = null; // 'ai' | 'caller' | null
+    var DELAY = 1400;
+    var list = $('alist'), tabs = document.querySelectorAll('.ph-tabs button');
+    var run = 0, scene = 0, auto = true, timer = null;
 
     function wait(ms) { return new Promise(function (r) { timer = setTimeout(r, reduce ? 0 : ms); }); }
-    function setStatus(k, label) { $('ccStatus').dataset.k = k; $('ccStatusT').textContent = label; }
-    function setSpeaker(who) {
-      speaker = who;
-      $('ccSpeaker').textContent = who === 'ai' ? 'Receptionist speaking' : who === 'caller' ? 'Caller speaking' : 'Listening';
-      $('ccSpeaker').dataset.k = who || '';
-    }
+    function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
-    // Waveform: mirrored bars, eased toward a target amplitude that depends on who is speaking.
-    var ctx = canvas.getContext('2d'), amp = 0, phase = 0, dpr = Math.min(window.devicePixelRatio || 1, 2);
-    function sizeCanvas() {
-      var r = canvas.getBoundingClientRect();
-      canvas.width = Math.round(r.width * dpr); canvas.height = Math.round(r.height * dpr);
-    }
-    function draw() {
-      var w = canvas.width, h = canvas.height, bars = 56, gap = w / bars, bw = Math.max(2 * dpr, gap * 0.45);
-      var target = speaker ? 1 : 0.06;
-      amp += (target - amp) * 0.12; phase += 0.09;
-      ctx.clearRect(0, 0, w, h);
-      ctx.fillStyle = speaker === 'caller' ? '#7c8699' : '#dc790a';
-      for (var i = 0; i < bars; i++) {
-        var x = i * gap + (gap - bw) / 2;
-        var env = Math.sin(Math.PI * (i + 0.5) / bars); // taper the ends
-        var n = Math.sin(i * 0.55 + phase) * 0.5 + Math.sin(i * 0.23 - phase * 1.7) * 0.35 + Math.sin(i * 1.3 + phase * 2.3) * 0.15;
-        var bh = Math.max(2 * dpr, (0.15 + Math.abs(n)) * env * amp * h * 0.9);
-        var y = (h - bh) / 2, rr = bw / 2;
-        ctx.beginPath();
-        if (ctx.roundRect) ctx.roundRect(x, y, bw, bh, rr); else ctx.rect(x, y, bw, bh);
-        ctx.fill();
-      }
-      if (!reduce) requestAnimationFrame(draw);
-    }
-
-    function renderSteps(list) {
-      stepsEl.innerHTML = list.map(function (t) { return '<li><i></i><span>' + t + '</span></li>'; }).join('');
-    }
-    function tickStep(n) { var li = stepsEl.children[n]; if (li) li.classList.add('done'); }
-    function trim() { while (tx.children.length > 4) tx.removeChild(tx.firstChild); }
-
-    async function speak(who, text, my) {
-      setSpeaker(who);
-      var row = document.createElement('div');
-      row.className = 'cc-line ' + who;
-      row.innerHTML = '<span class="cc-who-l">' + (who === 'ai' ? 'Receptionist' : 'Caller') + '</span><p></p>';
-      tx.appendChild(row); trim();
-      var p = row.querySelector('p'), words = text.split(' ');
-      if (reduce) p.textContent = text;
-      else for (var i = 0; i < words.length; i++) {
-        if (my !== run) return;
-        var s = document.createElement('span'); s.textContent = (i ? ' ' : '') + words[i]; p.appendChild(s);
-        await wait(who === 'ai' ? 95 : 110);
-      }
-      setSpeaker(null);
-      await wait(650);
+    function notification(n) {
+      var wrap = document.createElement('div');
+      wrap.className = 'al-item';
+      wrap.innerHTML = '<figure class="al-card"><div class="al-row">' +
+        '<div class="al-icon" style="background:' + n.color + '"><span>' + n.icon + '</span></div>' +
+        '<div class="al-body"><figcaption><span class="al-name">' + esc(n.name) + '</span><span class="al-dot">·</span><span class="al-when">' + esc(n.when) + '</span></figcaption>' +
+        '<p>' + esc(n.text) + '</p></div></div></figure>';
+      return wrap;
     }
 
     async function play(i) {
       var my = ++run, S = SCENES[i];
-      scene = i; clearTimeout(timer); clearInterval(clockT);
+      scene = i; clearTimeout(timer);
       tabs.forEach(function (b, k) { b.setAttribute('aria-selected', k === i ? 'true' : 'false'); });
-      $('ccAv').textContent = S.av; $('ccName').textContent = S.name; $('ccMeta').textContent = S.meta;
-      setStatus('live', 'Live'); setSpeaker(null); tx.innerHTML = ''; renderSteps(S.steps);
-      secs = 0; $('ccTime').textContent = '0:00';
-      clockT = setInterval(function () { secs++; $('ccTime').textContent = Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0'); }, 1000);
-      await wait(400);
-      for (var k = 0; k < S.script.length; k++) {
+      $('lsDate').textContent = S.date; $('lsTime').textContent = S.time; $('lsBarTime').textContent = S.time;
+      list.innerHTML = '';
+      await wait(500);
+      for (var k = 0; k < S.items.length; k++) {
         if (my !== run) return;
-        var L = S.script[k];
-        if (L[0] === 'step') { tickStep(L[1]); await wait(250); }
-        else if (L[0] === 'status') setStatus(L[1], L[2]);
-        else if (L[0] === 'sys') {
-          var r = document.createElement('div'); r.className = 'cc-sys ' + (L[2] || ''); r.textContent = L[1];
-          tx.appendChild(r); trim(); await wait(700);
-        } else await speak(L[0], L[1], my);
+        var el = notification(S.items[k]);
+        list.insertBefore(el, list.firstChild);
+        // next frame: trigger the enter transition
+        requestAnimationFrame(function (e) { return function () { requestAnimationFrame(function () { e.classList.add('in'); }); }; }(el));
+        if (reduce) el.classList.add('in');
+        await wait(DELAY);
       }
-      clearInterval(clockT);
       if (my !== run) return;
-      await wait(3200);
+      await wait(3000);
       if (auto && my === run) play((i + 1) % SCENES.length);
     }
 
@@ -193,11 +117,9 @@
     var hear = $('playDemo');
     if (hear) hear.addEventListener('click', function () { auto = true; play(scene); });
 
-    // /?call=es#demo (from the announcement bar) starts on the Spanish call
+    // /?call=es#demo (from the announcement bar) starts on the Spanish scenario
     var first = { es: 2, emergency: 1 }[new URLSearchParams(location.search).get('call')] || 0;
     if (first) auto = false;
-    sizeCanvas(); window.addEventListener('resize', sizeCanvas);
-    draw();
     var started = false;
     var start = function () { if (!started) { started = true; play(first); } };
     if ('IntersectionObserver' in window) {
