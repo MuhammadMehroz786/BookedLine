@@ -18,30 +18,24 @@
         </div>
 
         <div class="demo" id="demo">
-          <div class="demo-ctl">
-            <label class="sel"><span class="vh">Example call</span>
-              <select id="scenePick">
-                <option value="0">Routine job · water heater</option>
-                <option value="1">2 a.m. emergency · burst pipe</option>
-                <option value="2">Spanish caller · no heat</option>
-              </select>
-            </label>
-            <button type="button" class="b b-dark" id="sceneGo"><svg><use href="#i-play"/></svg>Play call</button>
-          </div>
-          <div class="phone" aria-label="Animated example of a phone call handled by BookedLine">
-            <div class="screen">
-              <div class="notch"></div>
-              <div class="toast" id="toast" role="status"><div class="ti" id="toastIcon"></div><div><b id="toastT"></b><span id="toastS"></span></div></div>
-              <div class="call-head">
-                <div class="who" id="callWho">Pine Street Plumbing</div>
-                <div class="meta"><span class="rec"><span class="pulse"></span>On call</span><span id="callTime">00:00</span></div>
-                <div class="wave" id="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-              </div>
-              <div class="feed" id="feed" aria-live="polite"></div>
+          <div class="cc" aria-label="Example call handled by BookedLine">
+            <div class="cc-tabs" role="tablist" aria-label="Example calls">
+              <button role="tab" aria-selected="true" data-s="0">Routine job</button>
+              <button role="tab" aria-selected="false" data-s="1">Emergency</button>
+              <button role="tab" aria-selected="false" data-s="2">Spanish</button>
             </div>
+            <div class="cc-head">
+              <div class="cc-av" id="ccAv">ML</div>
+              <div class="cc-who"><b id="ccName">Maria Lopez</b><span id="ccMeta">Pine Street Plumbing · Tue 9:14 a.m.</span></div>
+              <span class="cc-status" id="ccStatus" data-k="live"><i></i><span id="ccStatusT">Live</span></span>
+            </div>
+            <div class="cc-voice">
+              <canvas id="ccWave" aria-hidden="true"></canvas>
+              <div class="cc-voice-meta"><span id="ccSpeaker">Connecting…</span><span class="cc-time" id="ccTime">0:00</span></div>
+            </div>
+            <div class="cc-tx" id="ccTx" aria-live="polite"></div>
+            <ol class="cc-steps" id="ccSteps"></ol>
           </div>
-          <div class="float-card fc-1"><div class="fi ic-g"><svg><use href="#i-cal"/></svg></div><div><b>Job booked</b><span>Water heater · Tue 9–11</span></div></div>
-          <div class="float-card fc-2"><div class="fi ic-r"><svg><use href="#i-bolt"/></svg></div><div><b>Emergency transferred</b><span>Owner's cell · 2:14 a.m.</span></div></div>
         </div>
       </div>
     </section>
