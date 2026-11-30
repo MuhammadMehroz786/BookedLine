@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BookedLine</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560&family=Source+Sans+3:wght@400;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+  <script src="/theme.js"></script>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body data-role="shop">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="mobile-bar">
+    <a class="brand" href="/app"><img src="/logo.svg" alt="" data-brand-logo> <span data-brand-name>BookedLine</span></a>
+    <button class="mobile-menu-btn" id="openNav" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">
+      <svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+  </header>
+  <div class="nav-backdrop" id="navBackdrop"></div>
+  <div class="shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-top">
+        <a class="brand" href="/app"><img src="/logo.svg" alt="" data-brand-logo> <span data-brand-name>BookedLine</span></a>
+        <button class="sidebar-close" id="closeNav" aria-label="Close navigation">
+          <svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="nav-label" data-nav="shop">Your shop</div>
+      <button class="nav-item" data-nav="shop" data-view="home">Today</button>
+      <button class="nav-item" data-nav="shop" data-view="setup">Set up</button>
+      <button class="nav-item" data-nav="shop" data-view="calls">Calls</button>
+      <button class="nav-item" data-nav="shop" data-view="messages">Texts</button>
+      <button class="nav-item" data-nav="shop" data-view="agents">Receptionist</button>
+      <div class="nav-label" data-nav="shop">More</div>
+      <button class="nav-item" data-nav="shop" data-view="forms">Lead forms</button>
+      <button class="nav-item" data-nav="shop" data-view="crm">Leads</button>
+      <div class="nav-label" data-nav="agency">Agency</div>
+      <button class="nav-item" data-nav="agency" data-view="clients">Clients</button>
+      <button class="nav-item" data-nav="agency" data-view="brand">Your brand</button>
+      <button class="nav-item" data-nav="agency" data-view="billing">Billing</button>
+      <div class="nav-label">Account</div>
+      <button class="nav-item" data-view="settings">Settings</button>
+      <div class="foot">
+        <div class="user-chip">
+          <div class="dot" id="initials"></div>
+          <div class="grow who"><div class="small ell" id="who"></div></div>
+          <button class="btn ghost sm" id="logout" title="Log out" aria-label="Log out">
+            <svg class="i" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+    <main class="content" id="main" aria-live="polite">
+      <div class="loading-page" aria-label="Loading workspace">
+        <div class="skeleton skeleton-title"></div>
+        <div class="skeleton skeleton-copy"></div>
+        <div class="skeleton-card"><div class="skeleton skeleton-row"></div><div class="skeleton skeleton-row"></div><div class="skeleton skeleton-row"></div></div>
+      </div>
+    </main>
+  </div>
+  <script src="/tester.js"></script>
+  <script src="/app.js"></script>
+  <script src="/leads.js"></script>
+  <script src="/bookedline.js"></script>
+</body>
+</html>

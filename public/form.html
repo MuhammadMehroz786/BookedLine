@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contact us</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&display=swap">
+  <script src="/theme.js"></script>
+  <style>
+    :root {
+      --bg: #f4f5f7; --card: #ffffff; --ink: #111318; --ink-2: #444a55; --muted: #6b7280; --line: #e3e5ea;
+      --field: #ffffff; --accent: #5b5bd6; --accent-ink: #ffffff; --focus: rgba(91, 91, 214, 0.16); --bad: #b42318;
+      color-scheme: light;
+    }
+    :root[data-theme="dark"] {
+        --bg: #0b0c0e; --card: #131417; --ink: #ededef; --ink-2: #b4b5bb; --muted: #858892; --line: #26282e;
+        --field: #111218; --accent: #8d8df2; --accent-ink: #111218; --focus: rgba(141, 141, 242, 0.18); --bad: #f08089;
+        color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink); font: 16px/1.55 "Source Sans 3", system-ui, sans-serif; -webkit-font-smoothing: antialiased; display: grid; place-items: start center; padding: 40px 16px; }
+    .card { width: 100%; max-width: 520px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 28px; box-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 12px 32px rgba(0,0,0,0.05); }
+    .company { font-size: 12.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); margin: 0 0 10px; }
+    h1 { margin: 0; font-size: 24px; line-height: 1.25; letter-spacing: -0.02em; font-weight: 600; }
+    .desc { color: var(--ink-2); margin: 8px 0 0; white-space: pre-wrap; }
+    form { margin-top: 24px; display: grid; gap: 16px; }
+    label.l { display: block; font-size: 13.5px; font-weight: 500; margin-bottom: 6px; }
+    label.l .req { color: var(--bad); margin-left: 2px; }
+    input[type=text], input[type=email], input[type=tel], input[type=number], input[type=date], select, textarea {
+      width: 100%; padding: 11px 13px; border: 1px solid var(--line); border-radius: 9px; background: var(--field); color: var(--ink); font: inherit; transition: border-color 0.12s, box-shadow 0.12s;
+    }
+    textarea { min-height: 110px; resize: vertical; }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus); }
+    .check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; color: var(--ink-2); }
+    .check input { margin-top: 3px; width: 17px; height: 17px; accent-color: var(--accent); flex: none; }
+    .consent { font-size: 12.5px; color: var(--muted); }
+    button { height: 46px; border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 600; font-size: 15px; cursor: pointer; transition: filter 0.12s; }
+    button:hover { filter: brightness(1.06); }
+    button:disabled { opacity: 0.6; cursor: default; }
+    .err { color: var(--bad); font-size: 13.5px; min-height: 0; }
+    .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+    .done { text-align: center; padding: 18px 4px 6px; }
+    .done .tick { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; margin: 0 auto 14px; background: var(--focus); color: var(--accent); }
+    .done p { color: var(--ink-2); margin: 6px 0 0; }
+    .foot { margin-top: 18px; text-align: center; font-size: 12px; color: var(--muted); }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <main class="card" id="card">
+    <p class="company hidden" id="company"></p>
+    <h1 id="title">Loading…</h1>
+    <p class="desc hidden" id="desc"></p>
+    <form id="form" class="hidden" novalidate>
+      <div id="fields" style="display:grid;gap:16px"></div>
+      <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+      <label class="check hidden" id="consentRow"><input type="checkbox" id="consent"><span class="consent" id="consentText"></span></label>
+      <div class="err" id="err" role="alert"></div>
+      <button id="submit" type="submit">Submit</button>
+    </form>
+    <div class="done hidden" id="done">
+      <div class="tick"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
+      <h1 style="font-size:20px">Thank you</h1>
+      <p id="thanks"></p>
+    </div>
+  </main>
+  <script>
+    (function () {
+      var id = location.pathname.split('/').filter(Boolean).pop();
+      var $ = function (x) { return document.getElementById(x); };
+      var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+      var form = null;
+
+      function input(f) {
+        var common = 'id="f_' + esc(f.id) + '" name="' + esc(f.id) + '"' + (f.required ? ' required' : '') + (f.placeholder ? ' placeholder="' + esc(f.placeholder) + '"' : '');
+        if (f.type === 'textarea') return '<textarea ' + common + '></textarea>';
+        if (f.type === 'select') return '<select ' + common + '><option value="">Choose…</option>' + f.options.map(function (o) { return '<option>' + esc(o) + '</option>'; }).join('') + '</select>';
+        var type = { email: 'email', phone: 'tel', number: 'number', date: 'date' }[f.type] || 'text';
+        var ac = { email: 'email', phone: 'tel' }[f.type] || (/name/i.test(f.id + f.label) ? 'name' : 'off');
+        return '<input type="' + type + '" autocomplete="' + ac + '" ' + common + '>';
+      }
+
+      function render() {
+        var brand = form.brand || {};
+        if (brand.primary) document.documentElement.style.setProperty('--accent', brand.primary);
+        document.title = form.title || (brand.hidePlatform ? brand.name : 'Contact us');
+        var who = brand.hidePlatform ? (brand.name || form.company) : form.company;
+        if (who) { $('company').textContent = who; $('company').classList.remove('hidden'); }
+        $('title').textContent = form.title || 'Contact us';
+        if (form.description) { $('desc').textContent = form.description; $('desc').classList.remove('hidden'); }
+        $('fields').innerHTML = form.fields.map(function (f) {
+          if (f.type === 'checkbox') return '<label class="check"><input type="checkbox" id="f_' + esc(f.id) + '" name="' + esc(f.id) + '"><span>' + esc(f.label) + (f.required ? '<span style="color:var(--bad)"> *</span>' : '') + '</span></label>';
+          return '<div><label class="l" for="f_' + esc(f.id) + '">' + esc(f.label) + (f.required ? '<span class="req">*</span>' : '') + '</label>' + input(f) + '</div>';
+        }).join('');
+        if (form.consent) { $('consentText').textContent = form.consent; $('consentRow').classList.remove('hidden'); }
+        $('submit').textContent = form.submitLabel || 'Submit';
+        $('form').classList.remove('hidden');
+      }
+
+      fetch('/api/public/forms/' + encodeURIComponent(id)).then(function (r) {
+        return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'This form is not available'); return j; });
+      }).then(function (j) { form = j; render(); }).catch(function (e) {
+        $('title').textContent = e.message;
+      });
+
+      $('form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        $('err').textContent = '';
+        var answers = {};
+        for (var i = 0; i < form.fields.length; i++) {
+          var f = form.fields[i];
+          var el = $('f_' + f.id);
+          var v = f.type === 'checkbox' ? el.checked : el.value.trim();
+          if (f.required && (v === '' || v === false)) { $('err').textContent = f.label + ' is required.'; el.focus(); return; }
+          answers[f.id] = v;
+        }
+        if (form.consent && !$('consent').checked) { $('err').textContent = 'Please tick the box to agree to a call.'; return; }
+        $('submit').disabled = true;
+        fetch('/api/public/forms/' + encodeURIComponent(id) + '/submit', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ answers: answers, consent: !!form.consent && $('consent').checked, website: document.querySelector('[name=website]').value }),
+        }).then(function (r) {
+          return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.'); return j; });
+        }).then(function (j) {
+          $('thanks').textContent = j.thankYou || form.thankYou;
+          ['form', 'title', 'desc'].forEach(function (x) { $(x).classList.add('hidden'); });
+          $('done').classList.remove('hidden');
+        }).catch(function (e2) {
+          $('err').textContent = e2.message;
+          $('submit').disabled = false;
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

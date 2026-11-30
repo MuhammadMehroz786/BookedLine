@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Log in · BookedLine</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560&family=Source+Sans+3:wght@400;600;700&display=swap">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <a class="skip" href="#form">Skip to the form</a>
+  <div class="auth">
+    <section class="auth-left">
+      <a class="brand" href="/" data-home><img src="/logo.svg" alt="" data-brand-logo> <span data-brand-name>BookedLine</span></a>
+      <div class="hero">
+        <p class="kicker" data-platform>Plumbing and HVAC</p>
+        <h1 style="margin-top:12px">Answer the phone.<br>Book the work.</h1>
+        <p class="lead" id="pitch">Emergencies reach the owner. Routine jobs land in Jobber. Spanish is handled in Spanish.</p>
+      </div>
+    </section>
+    <section class="auth-right">
+      <div class="auth-box stack">
+        <div>
+          <h2 id="title">Welcome back</h2>
+          <p class="muted small" id="subtitle">Log in to your shop or agency.</p>
+        </div>
+        <div class="tabs" id="tabs" role="tablist">
+          <button class="on" type="button" data-mode="login" role="tab">Log in</button>
+          <button type="button" data-mode="signup" id="signupTab" role="tab">Sign up</button>
+        </div>
+        <form id="form" class="stack">
+          <div class="field hidden" id="nameField">
+            <label for="name">Your name</label>
+            <input id="name" type="text" autocomplete="name" placeholder="Jordan Lee">
+          </div>
+          <fieldset class="hidden" id="typeField" style="border:0;padding:0;margin:0">
+            <legend class="small" style="font-weight:700;margin-bottom:8px">I am…</legend>
+            <div class="choice-cards">
+              <button type="button" id="typeShop" class="on"><strong>A shop owner</strong><span class="muted small">Plumbing or HVAC</span></button>
+              <button type="button" id="typeAgency"><strong>An agency</strong><span class="muted small">I resell to shops</span></button>
+            </div>
+          </fieldset>
+          <div class="field">
+            <label for="email">Email</label>
+            <input id="email" type="email" autocomplete="email" required placeholder="you@shop.com">
+          </div>
+          <div class="field">
+            <label for="password">Password</label>
+            <input id="password" type="password" autocomplete="current-password" required minlength="8" placeholder="At least 8 characters">
+          </div>
+          <div id="err" class="notice bad hidden" role="alert"></div>
+          <button class="btn primary lg block" id="submit" type="submit">Log in</button>
+        </form>
+        <p class="muted tiny" data-platform>BookedLine encrypts saved phone and AI keys.</p>
+      </div>
+    </section>
+  </div>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const params = new URLSearchParams(location.search);
+    let mode = params.get('mode') === 'signup' ? 'signup' : 'login';
+    let accountType = params.get('type') === 'agency' ? 'agency' : 'shop';
+    fetch('/api/me').then((r) => { if (r.ok) location.href = '/app'; });
+    fetch('/api/public/brand' + (params.get('host') ? '?host=' + encodeURIComponent(params.get('host')) : '')).then((r) => r.json()).then(({ brand }) => {
+      if (!brand) return;
+      document.documentElement.style.setProperty('--accent', brand.primary || '#0f5c56');
+      document.querySelectorAll('[data-brand-name]').forEach((el) => { el.textContent = brand.name; });
+      if (brand.logoUrl) document.querySelectorAll('[data-brand-logo]').forEach((img) => { img.src = brand.logoUrl; });
+      if (brand.hidePlatform) {
+        document.querySelectorAll('[data-platform]').forEach((el) => el.remove());
+        document.title = 'Log in · ' + brand.name;
+        $('pitch').textContent = 'Sign in to see your calls, bookings and messages.';
+        const home = document.querySelector('[data-home]');
+        if (home) home.setAttribute('href', '/login');
+      }
+    });
+    fetch('/api/auth/config').then((r) => r.json()).then((c) => { if (!c.allowSignup) $('signupTab').classList.add('hidden'); });
+    function paint() {
+      const up = mode === 'signup';
+      for (const x of $('tabs').children) x.classList.toggle('on', x.dataset.mode === mode);
+      $('nameField').classList.toggle('hidden', !up);
+      $('typeField').classList.toggle('hidden', !up);
+      $('submit').textContent = up ? 'Create account' : 'Log in';
+      $('title').textContent = up ? 'Create your account' : 'Welcome back';
+      $('subtitle').textContent = up ? 'Shop owners and agencies both start here.' : 'Log in to your shop or agency.';
+      $('password').autocomplete = up ? 'new-password' : 'current-password';
+      $('typeShop').classList.toggle('on', accountType === 'shop');
+      $('typeAgency').classList.toggle('on', accountType === 'agency');
+    }
+    $('tabs').addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      mode = b.dataset.mode; paint();
+    });
+    $('typeShop').onclick = () => { accountType = 'shop'; paint(); };
+    $('typeAgency').onclick = () => { accountType = 'agency'; paint(); };
+    $('form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      $('err').classList.add('hidden');
+      $('submit').disabled = true;
+      try {
+        const body = { email: $('email').value, password: $('password').value, name: $('name').value };
+        if (mode === 'signup') body.accountType = accountType;
+        const r = await fetch('/api/auth/' + mode, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.error || 'Could not continue');
+        location.href = '/app';
+      } catch (err) {
+        $('err').textContent = err.message;
+        $('err').classList.remove('hidden');
+      } finally {
+        $('submit').disabled = false;
+      }
+    });
+    paint();
+  </script>
+</body>
+</html>

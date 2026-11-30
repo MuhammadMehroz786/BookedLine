@@ -1,0 +1,38 @@
+# BookedLine on one Ubuntu box (about 1 vCPU / 4 GB). Change the passwords in .env
+# before anyone but you can reach the host.
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: bookedline
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: bookedline
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    mem_limit: 512m
+    cpus: 0.40
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bookedline -d bookedline"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://bookedline:${POSTGRES_PASSWORD}@db:5432/bookedline
+      NODE_OPTIONS: --max-old-space-size=512
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 1024m
+    cpus: 0.60
+    restart: unless-stopped
+
+volumes:
+  pgdata:
