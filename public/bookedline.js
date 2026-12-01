@@ -407,6 +407,104 @@ async function renderHome() {
       </div>`;
   }
 
+  // ---------- outbound campaigns
+  const ZONES = [['America/New_York', 'Eastern'], ['America/Chicago', 'Central'], ['America/Denver', 'Mountain'], ['America/Phoenix', 'Arizona'], ['America/Los_Angeles', 'Pacific'], ['America/Anchorage', 'Alaska'], ['Pacific/Honolulu', 'Hawaii']];
+  const hourLabel = (h) => (h === 0 ? '12 a.m.' : h < 12 ? h + ' a.m.' : h === 12 ? '12 p.m.' : h - 12 + ' p.m.');
+
+  async function renderCampaigns(openId) {
+    const [{ campaigns, templates }, { agents }] = await Promise.all([api('/campaigns'), api('/agents')]);
+    const open = campaigns.find((c) => c.id === openId);
+    main.innerHTML = `
+      <div class="page-head"><div><h1>Campaigns</h1><p>Your receptionist calls a list of customers for you: tune-up reminders, estimate follow-ups, past-customer check-ins. Calls only go out in your calling hours.</p></div>
+        <div class="row"><select id="campTpl" style="width:240px">${templates.map((t) => `<option value="${t.id}">${esc(t.label)}</option>`).join('')}</select><button class="btn primary" id="campNew" type="button">New campaign</button></div></div>
+      <div class="page stack">
+        ${campaigns.length ? campaigns.map((c) => campaignCard(c, templates)).join('') : '<div class="card"><div class="empty">No campaigns yet. Pick a template above to start one.</div></div>'}
+        ${open ? campaignEditor(open, agents) : ''}
+      </div>`;
+    $('#campNew').onclick = async () => {
+      try {
+        const { campaign } = await api('/campaigns', { body: { template: $('#campTpl').value, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } });
+        location.hash = 'campaigns/' + campaign.id;
+      } catch (err) { toast(err.message, true); }
+    };
+    main.querySelectorAll('[data-edit]').forEach((b) => { b.onclick = () => { location.hash = 'campaigns/' + b.dataset.edit; }; });
+    main.querySelectorAll('[data-pause]').forEach((b) => {
+      b.onclick = async () => {
+        const c = campaigns.find((x) => x.id === b.dataset.pause);
+        await api('/campaigns/' + c.id, { method: 'PUT', body: { campaign: { paused: !c.campaign.paused } } }).catch((e) => toast(e.message, true));
+        renderCampaigns(openId);
+      };
+    });
+    main.querySelectorAll('[data-del]').forEach((b) => {
+      b.onclick = async () => {
+        if (!(await V.confirmBox({ title: 'Delete this campaign?', message: 'Queued calls are cancelled. Calls already made stay in your call log.', okLabel: 'Delete', danger: true }))) return;
+        await api('/campaigns/' + b.dataset.del, { method: 'DELETE' }).catch((e) => toast(e.message, true));
+        location.hash = 'campaigns';
+      };
+    });
+    if (open) bindCampaignEditor(open);
+  }
+
+  function campaignCard(c) {
+    const n = c.counts;
+    const state = c.campaign.paused ? '<span class="pill warn"><span class="d"></span>Paused</span>' : n.queued || n.calling ? (c.inWindow ? '<span class="pill ok live"><span class="d"></span>Calling</span>' : '<span class="pill"><span class="d"></span>Waiting for calling hours</span>') : n.total ? '<span class="pill ok"><span class="d"></span>Done</span>' : '<span class="pill"><span class="d"></span>No contacts yet</span>';
+    const done = n.talked + n.noAnswer + n.failed + n.doNotCall;
+    return `<div class="card card-pad">
+      <div class="row spread"><div><h2 style="margin:0">${esc(c.name)}</h2><div class="muted small" style="margin-top:2px">${hourLabel(c.campaign.startHour)} to ${hourLabel(c.campaign.endHour)} ${esc((ZONES.find((z) => z[0] === c.campaign.timezone) || [0, c.campaign.timezone])[1])} time${c.campaign.weekends ? ', weekends too' : ', weekdays'} · up to ${c.campaign.perHour} calls an hour</div></div>${state}</div>
+      <div class="res-grid" style="margin-top:14px">
+        <div class="res-tile"><div class="muted small">Contacts</div><div class="n">${n.total}</div><div class="muted tiny">${n.queued} still queued</div></div>
+        <div class="res-tile"><div class="muted small">Talked to</div><div class="n">${n.talked}</div><div class="muted tiny">${n.noAnswer} no answer</div></div>
+        <div class="res-tile"><div class="muted small">Booked</div><div class="n">${n.booked}</div><div class="muted tiny">${n.talked ? Math.round((n.booked / n.talked) * 100) + '% of conversations' : '\u2014'}</div></div>
+        <div class="res-tile"><div class="muted small">Asked not to be called</div><div class="n">${n.doNotCall}</div><div class="muted tiny">Added to your do-not-call list</div></div>
+      </div>
+      ${n.total ? `<div class="res-bar" style="margin-top:12px;grid-template-columns:1fr 60px"><div class="track"><i style="width:${((done / n.total) * 100).toFixed(1)}%"></i></div><b>${done}/${n.total}</b></div>` : ''}
+      <div class="row" style="margin-top:14px;gap:8px"><button class="btn sm" data-edit="${c.id}" type="button">Script and contacts</button>${n.total ? `<button class="btn sm ghost" data-pause="${c.id}" type="button">${c.campaign.paused ? 'Resume' : 'Pause'}</button>` : ''}<a class="btn sm ghost" href="#crm">See results in Leads</a><button class="btn sm ghost danger" data-del="${c.id}" type="button">Delete</button></div>
+    </div>`;
+  }
+
+  function campaignEditor(c, agents) {
+    const hours = (sel) => [...Array(14)].map((_, i) => i + 8).map((h) => `<option value="${h}" ${h === sel ? 'selected' : ''}>${hourLabel(h)}</option>`).join('');
+    return `<div class="card" id="campEditor"><div class="card-head"><div><h2>${esc(c.name)}</h2><p>What the receptionist says, when it calls, and who it calls.</p></div><a class="btn sm ghost" href="#campaigns">Close</a></div><div class="card-body stack">
+      <div class="grid2">
+        <div class="field"><label>Campaign name</label><input id="cName" value="${esc(c.name)}"></div>
+        <div class="field"><label>Receptionist</label><select id="cAgent">${agents.map((a) => `<option value="${a.id}" ${a.id === c.agentId ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div>
+      </div>
+      <div class="field"><label>Opening line</label><input id="cOpening" value="${esc(c.opening)}"><div class="hint">Use {{name}}, {{agent}} and {{company}}.</div></div>
+      <div class="field"><label>What to offer</label><textarea id="cPitch" rows="2">${esc(c.pitch)}</textarea></div>
+      <div class="field"><label>Questions to ask (one per line)</label><textarea id="cQuestions" rows="3">${esc(c.questions.join('\n'))}</textarea></div>
+      <div class="field"><label>Closing line</label><input id="cClosing" value="${esc(c.closing)}"></div>
+      <div class="grid2">
+        <div class="field"><label>Calling hours</label><div class="row nowrap"><select id="cStart">${hours(c.campaign.startHour)}</select><span class="muted">to</span><select id="cEnd">${hours(c.campaign.endHour)}</select></div><div class="hint">Never before 8 a.m. or after 9 p.m.</div></div>
+        <div class="field"><label>Time zone</label><select id="cTz">${ZONES.map(([z, l]) => `<option value="${z}" ${z === c.campaign.timezone ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div class="field"><label>Calls per hour</label><input id="cPace" type="number" min="1" max="120" value="${c.campaign.perHour}"></div>
+        <div class="field"><label class="row nowrap" style="gap:8px;margin-top:26px"><input type="checkbox" id="cWeekends" ${c.campaign.weekends ? 'checked' : ''} style="width:auto"> Call on Saturdays and Sundays</label></div>
+      </div>
+      <div class="row" style="justify-content:flex-end"><button class="btn primary" id="cSave" type="button">Save script</button></div>
+      <hr style="border:0;border-top:1px solid var(--line);margin:4px 0">
+      <div class="field"><label>Add contacts</label><textarea id="cContacts" rows="6" class="mono" placeholder="Dana Lee, (512) 555-0101, AC tune-up last April&#10;Bob Ortiz, 512-555-0102"></textarea><div class="hint">One per line: name, phone, then any notes for the receptionist. You can paste straight from a spreadsheet. Numbers on your do-not-call list are skipped.</div></div>
+      <label class="row nowrap small" style="gap:8px"><input type="checkbox" id="cConsent" style="width:auto"> These are our customers and they agreed to hear from us by phone.</label>
+      <div class="row" style="justify-content:flex-end"><button class="btn primary" id="cImport" type="button">Add to campaign</button></div>
+    </div></div>`;
+  }
+
+  function bindCampaignEditor(c) {
+    $('#cSave').onclick = async () => {
+      try {
+        await api('/campaigns/' + c.id, { method: 'PUT', body: { name: $('#cName').value, agentId: $('#cAgent').value, opening: $('#cOpening').value, pitch: $('#cPitch').value, questions: $('#cQuestions').value, closing: $('#cClosing').value, campaign: { startHour: +$('#cStart').value, endHour: +$('#cEnd').value, timezone: $('#cTz').value, perHour: +$('#cPace').value, weekends: $('#cWeekends').checked } } });
+        toast('Campaign saved');
+        renderCampaigns(c.id);
+      } catch (err) { toast(err.message, true); }
+    };
+    $('#cImport').onclick = async () => {
+      try {
+        const r = await api('/campaigns/' + c.id + '/contacts', { body: { text: $('#cContacts').value, consent: $('#cConsent').checked } });
+        toast(`${r.added} added${r.duplicates ? `, ${r.duplicates} already in the campaign` : ''}${r.doNotCall ? `, ${r.doNotCall} on do-not-call` : ''}${r.skipped.length ? `, ${r.skipped.length} lines without a phone number` : ''}`);
+        renderCampaigns(c.id);
+      } catch (err) { toast(err.message, true); }
+    };
+  }
+
+  V.views.campaigns = renderCampaigns;
   V.views.home = renderHome;
   V.views.setup = renderSetup;
   V.views.messages = renderMessages;

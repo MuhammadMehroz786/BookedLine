@@ -229,8 +229,11 @@ function callContext({ direction, contact, from, to }) {
 function followUpSection(a, fu) {
   const vars = { agent: a.agentName, company: a.company, name: fu.name || '', form: fu.formName || '' };
   return [
-    '# This call: form follow-up',
-    `You are calling ${fu.name || 'someone'} because they just filled in the "${fu.formName}" form on the ${a.company} website. They agreed to be called.`,
+    fu.campaign ? '# This call: outbound check-in' : '# This call: form follow-up',
+    fu.campaign
+      ? `You are calling ${fu.name || 'a customer'} from ${a.company} because ${fu.campaign}. Be brief and respectful of their time. If they ask not to be called again, apologise, confirm they won't be called again, and end the call.`
+      : `You are calling ${fu.name || 'someone'} because they just filled in the "${fu.formName}" form on the ${a.company} website. They agreed to be called.`,
+    fu.campaign && a.bookJobs ? 'If they want a visit, book it with the book_job tool (name, their number, address, problem and the window they chose).' : '',
     '1. Your opening line has already been given. If they cannot talk now, ask for a better time, thank them and end the call.',
     fu.pitch ? `2. Briefly explain who we are and what we do, in one or two sentences: ${fill(fu.pitch, vars)}` : `2. Briefly explain who ${a.company} is and what we do, in one or two sentences, using the business knowledge.`,
     '3. Ask these questions one at a time, in order. Wait for each answer, acknowledge it briefly, then move on. Skip any they already answered on the form or earlier in the call:',
@@ -238,7 +241,7 @@ function followUpSection(a, fu) {
     '4. Save their answers with the save_answers tool as soon as you have them (update it if they change an answer).',
     `5. Then close: ${fill(fu.closing, vars)}`,
     'Answer their questions along the way from the business knowledge, then return to the questions.',
-    fu.submitted?.length ? 'What they entered on the form:\n' + fu.submitted.map((l) => '- ' + l).join('\n') : '',
+    fu.submitted?.length ? (fu.campaign ? 'Notes about this customer:\n' : 'What they entered on the form:\n') + fu.submitted.map((l) => '- ' + l).join('\n') : '',
   ]
     .filter(Boolean)
     .join('\n');
