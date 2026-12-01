@@ -263,7 +263,11 @@ function startBridge({ call, agent, user, transport }) {
     if (!ready || stopped || endedReason) return;
     const now = Date.now();
     const quietSince = Math.max(lastCaller, voiceEnd);
-    if (a.allowEndCall && farewellAt && CLOSING.test(callerSinceFarewell) && now - quietSince > 3500) return endCall('agent_ended', 'goodbye detected');
+    // If the caller already said goodbye before the agent's farewell, hang up quickly once it has played.
+    const lastCallerTurn = [...transcript].reverse().find((t) => t.role === 'caller');
+    const callerSaidBye = !!lastCallerTurn && /\b(bye|good ?bye|take care|see you)\b/i.test(lastCallerTurn.text) && CLOSING.test(lastCallerTurn.text);
+    const wait = callerSaidBye && !callerSinceFarewell.trim() ? 1500 : 3500;
+    if (a.allowEndCall && farewellAt && CLOSING.test(callerSinceFarewell) && now - quietSince > wait) return endCall('agent_ended', 'goodbye detected');
     if (now - quietSince > SILENCE_MS) endCall('silence_timeout');
   }, 1000);
 

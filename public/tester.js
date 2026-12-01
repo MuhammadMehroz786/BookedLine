@@ -209,11 +209,12 @@
         h.onStatus && h.onStatus(m.message);
         end('error: ' + m.message);
       } else if (m.event === 'hangup') {
-        // Let the goodbye finish playing.
-        setTimeout(() => end(m.reason || 'agent ended the call'), Math.min(bufferedMs, 8000) + 400);
+        // The server already waited for the goodbye to play; only let the last moment of audio drain.
+        // (bufferedMs also counts the silence GPT-Live streams, so it overstates what is left to hear.)
+        setTimeout(() => end(m.reason || 'agent ended the call'), Math.min(bufferedMs, 1500) + 200);
       }
     };
-    ws.onclose = () => setTimeout(() => end('disconnected'), Math.min(bufferedMs, 8000) + 400);
+    ws.onclose = () => setTimeout(() => end('disconnected'), Math.min(bufferedMs, 1500) + 200);
     ws.onerror = () => h.onStatus && h.onStatus('Connection error');
 
     return { hangup: () => end('you hung up') };
