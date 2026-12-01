@@ -194,6 +194,24 @@
     $('#openNav')?.setAttribute('aria-expanded', 'true');
     setTimeout(() => $('.nav-item.on')?.focus(), 0);
   }
+  // Desktop: collapse the sidebar to an icon rail so wide pages (forms, calls) get more room. Remembered per browser.
+  function syncCollapse() {
+    const on = document.documentElement.classList.contains('side-collapsed');
+    const btn = $('#collapseNav');
+    if (btn) {
+      btn.setAttribute('aria-expanded', on ? 'false' : 'true');
+      btn.setAttribute('aria-label', on ? 'Expand sidebar' : 'Collapse sidebar');
+      btn.title = on ? 'Expand sidebar' : 'Collapse sidebar';
+    }
+    // Icon-only items still need a name on hover.
+    document.querySelectorAll('.sidebar .nav-item').forEach((b) => { if (on) b.title = b.textContent.trim(); else b.removeAttribute('title'); });
+  }
+  $('#collapseNav')?.addEventListener('click', () => {
+    const on = document.documentElement.classList.toggle('side-collapsed');
+    try { localStorage.setItem('bl_sidebar', on ? 'collapsed' : 'open'); } catch {}
+    syncCollapse();
+  });
+  syncCollapse();
   $('#openNav')?.addEventListener('click', openNav);
   $('#closeNav')?.addEventListener('click', closeNav);
   $('#navBackdrop')?.addEventListener('click', closeNav);

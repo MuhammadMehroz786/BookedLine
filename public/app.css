@@ -553,3 +553,30 @@ th { font-size: 11.5px; font-weight: 500; color: var(--muted); background: var(-
 }
 .wiz > .card, .dash-grid > .card { margin-top: 0; }
 .page > .card + .dash-grid { margin-top: 16px; }
+
+/* Collapsible sidebar (desktop). Collapsed = a 64px icon rail; state lives on <html> so it applies before paint. */
+.sidebar-collapse {
+  margin-left: auto; width: 28px; height: 28px; flex: none; display: grid; place-items: center;
+  border: 0; border-radius: 7px; background: none; color: var(--muted); cursor: pointer;
+}
+.sidebar-collapse:hover { background: var(--hover); color: var(--ink); }
+.sidebar-top { margin-bottom: 4px; }
+.sidebar-top .brand { padding-bottom: 6px; }
+.shell { transition: grid-template-columns 0.18s ease; }
+@media (min-width: 861px) {
+  html.side-collapsed { --sidebar: 64px; }
+  .side-collapsed .sidebar { padding: 14px 10px; align-items: center; }
+  .side-collapsed .sidebar-top { flex-direction: column; gap: 10px; margin-bottom: 8px; }
+  .side-collapsed .sidebar-top .brand { padding: 4px 0; }
+  .side-collapsed .sidebar-collapse { margin: 0; }
+  .side-collapsed .sidebar-collapse .chev { transform: rotate(180deg); transform-origin: 15px 12px; }
+  .side-collapsed .brand span, .side-collapsed .nav-label, .side-collapsed .client-switch,
+  .side-collapsed .shop-banner, .side-collapsed .user-chip .who { display: none; }
+  .side-collapsed .nav-item { width: 40px; height: 36px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
+  .side-collapsed .nav-item svg.i { width: 18px; height: 18px; }
+  .side-collapsed .nav-label + .nav-item, .side-collapsed [data-nav] + .nav-label { margin-top: 6px; }
+  .side-collapsed .sidebar .foot { width: 100%; padding: 12px 0 0; }
+  .side-collapsed .user-chip { flex-direction: column; gap: 6px; }
+}
+@media (max-width: 860px) { .sidebar-collapse { display: none; } }
+@media (prefers-reduced-motion: reduce) { .shell { transition: none; } }
