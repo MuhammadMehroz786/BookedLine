@@ -528,7 +528,108 @@ api.get('/forms', wrap(async (req, res) => {
   const [list, subs] = await Promise.all([store.listForms(req.user.id), store.listSubmissions(req.user.id, { limit: 5000 })]);
   const counts = {};
   for (const s of subs) counts[s.form_id] = (counts[s.form_id] || 0) + 1;
-  res.json({ forms: await Promise.all(list.map((f) => formView(f, req, counts))) });
+  res.json({ forms: await Promise.all(list.filter((f) => forms.normalize(f.data).kind !== 'campaign').map((f) => formView(f, req, counts))) });
+}));
+
+// ---------- outbound campaigns (a campaign is a form with kind "campaign" and an imported contact list)
+
+async function campaignView(row, subs) {
+  const f = forms.normalize(row.data);
+  const mine = subs.filter((x) => x.form_id === row.id);
+  const by = (st) => mine.filter((x) => x.data?.callStatus === st).length;
+  return {
+    id: row.id,
+    name: f.name,
+    agentId: f.call.agentId,
+    opening: f.call.opening,
+    pitch: f.call.pitch,
+    questions: f.call.questions.map((q) => q.question),
+    closing: f.call.closing,
+    campaign: f.campaign,
+    inWindow: forms.inCallingWindow(f.campaign),
+    counts: {
+      total: mine.length,
+      queued: by('scheduled'),
+      calling: by('calling'),
+      talked: by('completed'),
+      noAnswer: by('no_answer'),
+      failed: by('failed'),
+      booked: mine.filter((x) => x.data?.callOutcome === 'appointment').length,
+      doNotCall: mine.filter((x) => x.data?.doNotCall || x.data?.callStatus === 'do_not_call').length,
+    },
+    created_at: row.created_at,
+  };
+}
+
+async function ownedCampaign(req) {
+  const row = await ownedForm(req);
+  if (forms.normalize(row.data).kind !== 'campaign') throw httpError(404, 'Campaign not found');
+  return row;
+}
+
+api.get('/campaigns', wrap(async (req, res) => {
+  const [list, subs] = await Promise.all([store.listForms(req.user.id), store.listSubmissions(req.user.id, { limit: 5000 })]);
+  const camps = list.filter((f) => forms.normalize(f.data).kind === 'campaign');
+  res.json({
+    campaigns: await Promise.all(camps.map((c) => campaignView(c, subs))),
+    templates: Object.entries(forms.CAMPAIGN_TEMPLATES).map(([id, t]) => ({ id, label: t.label })),
+  });
+}));
+
+api.post('/campaigns', wrap(async (req, res) => {
+  const t = forms.CAMPAIGN_TEMPLATES[str(req.body?.template)] || forms.CAMPAIGN_TEMPLATES.tuneup;
+  const id = forms.CAMPAIGN_TEMPLATES[str(req.body?.template)] ? str(req.body.template) : 'tuneup';
+  const agentsList = await store.listAgents(req.user.id);
+  const agent = agentsList.find((a) => a.id === str(req.body?.agentId)) || agentsList[0];
+  if (!agent) throw httpError(400, 'Set up your receptionist first');
+  const data = forms.normalize({
+    kind: 'campaign',
+    name: clip(str(req.body?.name), 80) || t.name,
+    active: false, // never served as a public form
+    fields: [],
+    ghl: { enabled: false },
+    call: { enabled: true, agentId: agent.id, delayMinutes: 0, opening: t.opening, pitch: t.pitch, questions: t.questions, closing: t.closing },
+    campaign: { template: id, reason: t.reason, timezone: str(req.body?.timezone) || undefined },
+  });
+  const row = await store.saveForm({ id: uid('frm_'), user_id: req.user.id, data });
+  res.json({ campaign: await campaignView(row, []) });
+}));
+
+api.put('/campaigns/:id', wrap(async (req, res) => {
+  const row = await ownedCampaign(req);
+  const b = req.body || {};
+  const call = { ...(row.data.call || {}) };
+  for (const k of ['opening', 'pitch', 'closing', 'agentId']) if (b[k] !== undefined) call[k] = b[k];
+  if (b.questions !== undefined) call.questions = Array.isArray(b.questions) ? b.questions : String(b.questions).split('\n');
+  if (call.agentId) {
+    const a = await store.getAgent(call.agentId);
+    if (!a || a.user_id !== req.user.id) throw httpError(400, 'Choose one of your receptionists');
+  }
+  row.data = forms.normalize({ ...row.data, name: b.name ?? row.data.name, call, campaign: { ...(row.data.campaign || {}), ...(b.campaign || {}) } });
+  const saved = await store.saveForm(row);
+  res.json({ campaign: await campaignView(saved, await store.listSubmissions(req.user.id, { formId: saved.id, limit: 5000 })) });
+}));
+
+api.post('/campaigns/:id/contacts', wrap(async (req, res) => {
+  const row = await ownedCampaign(req);
+  const agent = await store.getAgent(forms.normalize(row.data).call.agentId);
+  const blocked = agent ? agents.phoneList(agent.data.blockedNumbers, 500) : [];
+  try {
+    const out = await forms.importContacts(row, str(req.body?.text), { consent: req.body?.consent === true, blocked });
+    res.json(out);
+  } catch (err) {
+    throw httpError(err.status || 400, err.message);
+  }
+}));
+
+api.delete('/campaigns/:id', wrap(async (req, res) => {
+  const row = await ownedCampaign(req);
+  // Stop anything still queued, then remove the campaign.
+  for (const sub of await store.listSubmissions(req.user.id, { formId: row.id, limit: 5000 })) {
+    if (sub.data?.callStatus === 'scheduled') await store.patchSubmissionData(sub.id, { callStatus: 'off' });
+  }
+  await store.deleteForm(row.id);
+  res.json({ ok: true });
 }));
 
 api.post('/forms', wrap(async (req, res) => {

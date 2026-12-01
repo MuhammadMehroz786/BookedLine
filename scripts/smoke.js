@@ -506,6 +506,31 @@ async function main() {
   assert.ok(!r.json.messages.some((m) => m.kind === 'ai_reply' && m.to === '+15553335555'), 'no AI reply to STOP');
   console.log('ok  two-way AI texting (reply, emergency alert to owner, STOP ignored)');
 
+  // ---- outbound campaigns: template, import with pacing, do-not-call skip, consent required, not a public form
+  r = await req('POST', '/api/campaigns', { template: 'tuneup', agentId: agent.id, timezone: 'America/Chicago' });
+  assert.equal(r.status, 200, r.text);
+  const camp = r.json.campaign;
+  assert.match(camp.opening, /tune-up/);
+  r = await req('POST', `/api/campaigns/${camp.id}/contacts`, { text: 'Dana Lee, (512) 555-0101, AC tune-up\nBob, 512 555 0101\nBlocked Guy, +15558887777', consent: false });
+  assert.equal(r.status, 400);
+  r = await req('POST', `/api/campaigns/${camp.id}/contacts`, { text: 'Name, Phone\nDana Lee, (512) 555-0101, AC tune-up\nBob, 512 555 0101\nBlocked Guy, +15558887777\nAna, 512-555-0103', consent: true });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.added, 2);
+  assert.equal(r.json.doNotCall, 1);
+  r = await req('GET', '/api/campaigns');
+  const campRow = r.json.campaigns.find((c) => c.id === camp.id);
+  assert.equal(campRow.counts.total, 2);
+  r = await req('GET', '/api/forms');
+  assert.ok(!r.json.forms.some((f) => f.id === camp.id), 'campaigns are not listed as forms');
+  r = await req('GET', `/api/public/forms/${camp.id}`);
+  assert.equal(r.status, 404, 'a campaign is never a public form');
+  r = await req('PUT', `/api/campaigns/${camp.id}`, { campaign: { startHour: 6, endHour: 23, paused: true } });
+  assert.equal(r.json.campaign.campaign.startHour, 8);
+  assert.equal(r.json.campaign.campaign.endHour, 21);
+  r = await req('DELETE', `/api/campaigns/${camp.id}`);
+  assert.equal(r.status, 200);
+  console.log('ok  outbound campaigns (template, import, pacing, do-not-call, quiet hours)');
+
   const ownerCookie = cookie;
   cookie = '';
   r = await req('POST', '/api/auth/signup', { email: `agency-${RUN}@example.com`, password: 'password123', name: 'Northstar', accountType: 'agency' });
