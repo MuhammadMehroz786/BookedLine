@@ -28,6 +28,7 @@ function isYes(body) {
 
 function isMissed(call, status) {
   if (call?.data?.direction && call.data.direction !== 'inbound') return false;
+  if (call?.data?.blocked || call?.data?.spam) return false; // never text spam or blocked callers
   if (MISSED_STATUSES.has(status)) return true;
   return status === 'completed' && !call?.data?.startedAt;
 }

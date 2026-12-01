@@ -22,6 +22,7 @@ const brand = require('./brand');
 const onboarding = require('./onboarding');
 const sms = require('./sms');
 const product = require('./product-routes');
+const demo = require('./demo');
 const { uid, str, clip, validEmail } = require('./util');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
@@ -119,9 +120,14 @@ function callView(row, { full = false } = {}) {
     emergency: !!d.emergency,
     language: d.language || null,
     live: live.isLive(d),
+    spam: !!(d.spam || d.blocked),
+    blocked: d.blocked || null,
+    voicemail: !!d.voicemail,
+    hasRecording: !!d.recordingSid,
+    transferMissed: !!d.transferMissed,
     created_at: row.created_at,
   };
-  if (full) Object.assign(v, { transcript: d.transcript || [], captured: d.captured || {}, analysis: d.analysis || null, webhook: d.webhook || null, lastError: d.lastError || null, transferredTo: d.transferredTo || null, emergency: !!d.emergency, emergencyMatch: d.emergencyMatch || null, language: d.language || null, model: d.model, voice: d.voice });
+  if (full) Object.assign(v, { transcript: d.transcript || [], captured: d.captured || {}, analysis: d.analysis || null, webhook: d.webhook || null, lastError: d.lastError || null, transferredTo: d.transferredTo || null, transferWhisper: d.transferWhisper || '', recordingDurationSec: d.recordingDurationSec || null, emergency: !!d.emergency, emergencyMatch: d.emergencyMatch || null, language: d.language || null, model: d.model, voice: d.voice });
   return v;
 }
 
@@ -143,6 +149,10 @@ app.use((req, res, next) => {
   res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.set('X-Frame-Options', 'DENY');
   next();
+});
+
+app.get('/api/demo', (req, res) => {
+  res.set('Cache-Control', 'no-store').json(demo.status());
 });
 
 app.get('/api/health', (req, res) => {
@@ -309,7 +319,7 @@ function settingsView(u, agency) {
   const j = u.data?.jobber || {};
   return {
     twilio: { connected: !!tw.creds(u), accountSid: t.accountSid || '', friendlyName: t.friendlyName || '', tokenHint: t.tokenHint || '', platform: agencyTwilio && !tw.creds(u) },
-    openai: { ownKey: !!ownKey, keyHint: S.hint(ownKey), platformKey: !!process.env.OPENAI_API_KEY || agencyKey, agencyKey },
+    openai: { ownKey: !!ownKey, keyHint: S.hint(ownKey), platformKey: !!process.env.OPENAI_API_KEY || agencyKey, agencyKey, trial: demo.enabled() },
     ghl: { connected: !!ghl.creds(u), locationId: u.data?.ghl?.locationId || '', tokenHint: u.data?.ghl?.tokenHint || '' },
     jobber: { connected: !!(j.accessTokenEnc || j.refreshTokenEnc), configured: !!(process.env.JOBBER_CLIENT_ID && process.env.JOBBER_CLIENT_SECRET), accountName: j.accountName || '' },
   };
@@ -390,8 +400,8 @@ api.post('/agents/draft', wrap(async (req, res) => {
   const website = str(req.body?.website);
   if (!website) throw httpError(400, 'Enter a website');
   try {
-    const apiKey = live.openaiKeyFor(req.user);
-    if (!apiKey && !llm.isMock()) throw httpError(400, 'Add your OpenAI API key under Credentials first');
+    const apiKey = live.openaiKeyFor(await accounts.withPlatformKeys(req.user)) || (llm.isMock() ? '' : demo.chargeKey('draft'));
+    if (!apiKey && !llm.isMock()) throw httpError(400, 'The free trial is used up. Add your OpenAI API key under Credentials first');
     res.json(await agents.draftFromWebsite({ website, role: str(req.body?.role), customRole: clip(str(req.body?.customRole), 300), goalHint: clip(str(req.body?.goal), 500), apiKey }));
   } catch (err) {
     throw httpError(err.status || 422, `Could not build from that website: ${err.message}`);
@@ -463,7 +473,7 @@ api.post('/agents/:id/call', wrap(async (req, res) => {
   const call = await calls.createCall({ user: req.user, agent: a, direction: 'outbound', from: data.phoneNumber, to, contact });
   const twiml = tw.streamTwiml(`${wsBase(base)}/twilio/media`, { callId: call.id, token: S.makeToken('stream', call.id, STREAM_TTL) });
   try {
-    const sid = await tw.placeCall(await accounts.withPlatformKeys(req.user), { from: data.phoneNumber, to, twiml, statusCallback: `${base}/twilio/status/${a.id}`, timeLimitSec: data.maxMinutes * 60 + 30 });
+    const sid = await tw.placeCall(await accounts.withPlatformKeys(req.user), { from: data.phoneNumber, to, twiml, statusCallback: `${base}/twilio/status/${a.id}`, timeLimitSec: data.maxMinutes * 60 + 30, amdCallback: `${base}/twilio/amd/${a.id}` });
     const saved = await calls.patchCall(call.id, { call_sid: sid, status: 'dialing' });
     res.json({ call: callView(saved) });
   } catch (err) {
@@ -518,7 +528,108 @@ api.get('/forms', wrap(async (req, res) => {
   const [list, subs] = await Promise.all([store.listForms(req.user.id), store.listSubmissions(req.user.id, { limit: 5000 })]);
   const counts = {};
   for (const s of subs) counts[s.form_id] = (counts[s.form_id] || 0) + 1;
-  res.json({ forms: await Promise.all(list.map((f) => formView(f, req, counts))) });
+  res.json({ forms: await Promise.all(list.filter((f) => forms.normalize(f.data).kind !== 'campaign').map((f) => formView(f, req, counts))) });
+}));
+
+// ---------- outbound campaigns (a campaign is a form with kind "campaign" and an imported contact list)
+
+async function campaignView(row, subs) {
+  const f = forms.normalize(row.data);
+  const mine = subs.filter((x) => x.form_id === row.id);
+  const by = (st) => mine.filter((x) => x.data?.callStatus === st).length;
+  return {
+    id: row.id,
+    name: f.name,
+    agentId: f.call.agentId,
+    opening: f.call.opening,
+    pitch: f.call.pitch,
+    questions: f.call.questions.map((q) => q.question),
+    closing: f.call.closing,
+    campaign: f.campaign,
+    inWindow: forms.inCallingWindow(f.campaign),
+    counts: {
+      total: mine.length,
+      queued: by('scheduled'),
+      calling: by('calling'),
+      talked: by('completed'),
+      noAnswer: by('no_answer'),
+      failed: by('failed'),
+      booked: mine.filter((x) => x.data?.callOutcome === 'appointment').length,
+      doNotCall: mine.filter((x) => x.data?.doNotCall || x.data?.callStatus === 'do_not_call').length,
+    },
+    created_at: row.created_at,
+  };
+}
+
+async function ownedCampaign(req) {
+  const row = await ownedForm(req);
+  if (forms.normalize(row.data).kind !== 'campaign') throw httpError(404, 'Campaign not found');
+  return row;
+}
+
+api.get('/campaigns', wrap(async (req, res) => {
+  const [list, subs] = await Promise.all([store.listForms(req.user.id), store.listSubmissions(req.user.id, { limit: 5000 })]);
+  const camps = list.filter((f) => forms.normalize(f.data).kind === 'campaign');
+  res.json({
+    campaigns: await Promise.all(camps.map((c) => campaignView(c, subs))),
+    templates: Object.entries(forms.CAMPAIGN_TEMPLATES).map(([id, t]) => ({ id, label: t.label })),
+  });
+}));
+
+api.post('/campaigns', wrap(async (req, res) => {
+  const t = forms.CAMPAIGN_TEMPLATES[str(req.body?.template)] || forms.CAMPAIGN_TEMPLATES.tuneup;
+  const id = forms.CAMPAIGN_TEMPLATES[str(req.body?.template)] ? str(req.body.template) : 'tuneup';
+  const agentsList = await store.listAgents(req.user.id);
+  const agent = agentsList.find((a) => a.id === str(req.body?.agentId)) || agentsList[0];
+  if (!agent) throw httpError(400, 'Set up your receptionist first');
+  const data = forms.normalize({
+    kind: 'campaign',
+    name: clip(str(req.body?.name), 80) || t.name,
+    active: false, // never served as a public form
+    fields: [],
+    ghl: { enabled: false },
+    call: { enabled: true, agentId: agent.id, delayMinutes: 0, opening: t.opening, pitch: t.pitch, questions: t.questions, closing: t.closing },
+    campaign: { template: id, reason: t.reason, timezone: str(req.body?.timezone) || undefined },
+  });
+  const row = await store.saveForm({ id: uid('frm_'), user_id: req.user.id, data });
+  res.json({ campaign: await campaignView(row, []) });
+}));
+
+api.put('/campaigns/:id', wrap(async (req, res) => {
+  const row = await ownedCampaign(req);
+  const b = req.body || {};
+  const call = { ...(row.data.call || {}) };
+  for (const k of ['opening', 'pitch', 'closing', 'agentId']) if (b[k] !== undefined) call[k] = b[k];
+  if (b.questions !== undefined) call.questions = Array.isArray(b.questions) ? b.questions : String(b.questions).split('\n');
+  if (call.agentId) {
+    const a = await store.getAgent(call.agentId);
+    if (!a || a.user_id !== req.user.id) throw httpError(400, 'Choose one of your receptionists');
+  }
+  row.data = forms.normalize({ ...row.data, name: b.name ?? row.data.name, call, campaign: { ...(row.data.campaign || {}), ...(b.campaign || {}) } });
+  const saved = await store.saveForm(row);
+  res.json({ campaign: await campaignView(saved, await store.listSubmissions(req.user.id, { formId: saved.id, limit: 5000 })) });
+}));
+
+api.post('/campaigns/:id/contacts', wrap(async (req, res) => {
+  const row = await ownedCampaign(req);
+  const agent = await store.getAgent(forms.normalize(row.data).call.agentId);
+  const blocked = agent ? agents.phoneList(agent.data.blockedNumbers, 500) : [];
+  try {
+    const out = await forms.importContacts(row, str(req.body?.text), { consent: req.body?.consent === true, blocked });
+    res.json(out);
+  } catch (err) {
+    throw httpError(err.status || 400, err.message);
+  }
+}));
+
+api.delete('/campaigns/:id', wrap(async (req, res) => {
+  const row = await ownedCampaign(req);
+  // Stop anything still queued, then remove the campaign.
+  for (const sub of await store.listSubmissions(req.user.id, { formId: row.id, limit: 5000 })) {
+    if (sub.data?.callStatus === 'scheduled') await store.patchSubmissionData(sub.id, { callStatus: 'off' });
+  }
+  await store.deleteForm(row.id);
+  res.json({ ok: true });
 }));
 
 api.post('/forms', wrap(async (req, res) => {
@@ -630,7 +741,42 @@ api.post('/calls/:id/hangup', wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
+api.get('/calls/:id/recording', wrap(async (req, res) => {
+  const c = await store.getCall(req.params.id);
+  if (!c || c.user_id !== req.user.id || !c.data.recordingSid) throw httpError(404, 'Recording not found');
+  const r = await tw.fetchRecording(await accounts.withPlatformKeys(req.user), c.data.recordingSid).catch((err) => {
+    throw httpError(502, err.message);
+  });
+  res.set({ 'Content-Type': 'audio/mpeg', 'Cache-Control': 'private, max-age=3600' });
+  res.send(Buffer.from(await r.arrayBuffer()));
+}));
+
+// "Block this number": future calls from it are rejected before the AI answers.
+api.post('/calls/:id/block', wrap(async (req, res) => {
+  const c = await store.getCall(req.params.id);
+  if (!c || c.user_id !== req.user.id) throw httpError(404, 'Call not found');
+  const number = str(c.data.from).replace(/[\s().-]/g, '');
+  if (!agents.E164.test(number)) throw httpError(400, 'This call has no number to block');
+  const a = await store.getAgent(c.agent_id);
+  if (!a) throw httpError(404, 'Agent not found');
+  const list = agents.phoneList(a.data.blockedNumbers, 500);
+  if (!list.includes(number)) list.push(number);
+  a.data = agents.normalize({ ...a.data, blockedNumbers: list.join('\n') });
+  await store.saveAgent(a);
+  await calls.patchCall(c.id, { spam: true });
+  res.json({ ok: true, blocked: number });
+}));
+
 // ---------- Twilio webhooks (signature-checked with the agent owner's auth token)
+
+function spamReason(agentData, from, stirVerstat) {
+  const a = agents.normalize(agentData);
+  const anonymous = !from || /^(anonymous|restricted|unknown|private|\+?266696687)$/i.test(from) || !/\d{7}/.test(from);
+  if (anonymous && a.blockAnonymous) return 'anonymous';
+  const num = from.replace(/[\s().-]/g, '');
+  if (num && agents.phoneList(a.blockedNumbers, 500).includes(num)) return 'blocked_number';
+  return null;
+}
 
 async function twilioContext(req) {
   const agent = await store.getAgent(req.params.agentId);
@@ -646,6 +792,15 @@ app.post('/twilio/voice/:agentId', wrap(async (req, res) => {
   res.type('text/xml');
   if (invalid) return res.status(403).send(tw.sayTwiml('Request could not be verified.'));
   if (!agent) return res.send(tw.sayTwiml('Sorry, this number is not configured.'));
+  // Spam filter: blocked numbers and (optionally) hidden caller ID are rejected before the AI picks up,
+  // so they cost no AI minutes, never page the owner and never get a missed-call text.
+  const from = str(req.body.From);
+  const blocked = spamReason(agent.data, from, str(req.body.StirVerstat));
+  if (blocked) {
+    const row = await calls.createCall({ user: owner || user, agent, direction: 'inbound', from, to: str(req.body.To), callSid: str(req.body.CallSid) });
+    await calls.patchCall(row.id, { status: 'blocked', blocked: blocked, spam: true, endedReason: 'blocked', endedAt: new Date().toISOString() });
+    return res.send('<?xml version="1.0" encoding="UTF-8"?><Response><Reject reason="busy"/></Response>');
+  }
   if (!live.openaiKeyFor(user)) return res.send(tw.sayTwiml('Sorry, the assistant is not available right now.'));
   if (!live.canAccept().ok) return res.send(tw.sayTwiml('Sorry, all of our lines are busy right now. Please call back in a few minutes.'));
   const call = await calls.createCall({ user: owner || user, agent, direction: 'inbound', from: str(req.body.From), to: str(req.body.To), callSid: str(req.body.CallSid) });
@@ -664,11 +819,82 @@ app.post('/twilio/status/:agentId', wrap(async (req, res) => {
     if (req.body.CallDuration) patch.billedDurationSec = Number(req.body.CallDuration);
     if (req.body.AnsweredBy) patch.answeredBy = str(req.body.AnsweredBy);
     // Calls that never reached the agent (busy, no answer...) end here.
-    if (FINAL.has(status) && !call.data.startedAt) Object.assign(patch, { status, endedReason: status, endedAt: new Date().toISOString() });
+    if (call.data.blocked) {
+      // Rejected by the spam filter: keep it marked as blocked.
+    } else if (FINAL.has(status) && !call.data.startedAt) Object.assign(patch, { status, endedReason: status, endedAt: new Date().toISOString() });
     else if (status === 'ringing' && !call.data.startedAt) patch.status = 'ringing';
     await calls.patchCall(call.id, patch);
-    if (FINAL.has(status) && !call.data.startedAt) calls.finalize(call.id);
+    if (FINAL.has(status) && !call.data.startedAt && !call.data.blocked) calls.finalize(call.id);
     sms.onCallStatus({ call, status, user: owner, agent }).catch((err) => console.warn('[sms]', err.message));
+  }
+  res.status(204).end();
+}));
+
+// Played to the person picking up a transfer, before the caller is connected.
+app.post('/twilio/whisper/:agentId', wrap(async (req, res) => {
+  const { agent, invalid } = await twilioContext(req);
+  res.type('text/xml');
+  const call = agent && !invalid ? await store.getCall(str(req.query.call)) : null;
+  if (!call || call.agent_id !== agent.id) return res.send('<Response></Response>');
+  const text = call.data.transferWhisper || `Call for ${agent.data.company || 'the shop'}. Connecting you now.`;
+  res.send(`<?xml version="1.0" encoding="UTF-8"?><Response><Say>${tw.xmlEscape(text)}</Say></Response>`);
+}));
+
+// A transfer leg ended: done if it was answered, otherwise try the next backup number.
+app.post('/twilio/dial/:agentId', wrap(async (req, res) => {
+  const { agent, owner, user, invalid } = await twilioContext(req);
+  res.type('text/xml');
+  if (invalid || !agent) return res.status(invalid ? 403 : 404).send('<Response></Response>');
+  const call = await store.getCall(str(req.query.call));
+  if (!call || call.agent_id !== agent.id) return res.send('<Response><Hangup/></Response>');
+  const status = str(req.body.DialCallStatus);
+  if (status === 'completed' || status === 'answered') return res.send('<Response><Hangup/></Response>');
+  const i = Math.max(1, Number(req.query.i) || 1);
+  const queue = call.data.transferQueue || [];
+  const next = queue[i];
+  const pub = baseUrl(req);
+  if (next) {
+    await calls.patchCall(call.id, { transferredTo: next, transferAttempts: i + 1 });
+    return res.send(
+      tw.dialTwiml(next, {
+        callerId: agent.data.phoneNumber,
+        intro: 'Still trying, one moment.',
+        whisperUrl: `${pub}/twilio/whisper/${agent.id}?call=${call.id}`,
+        actionUrl: `${pub}/twilio/dial/${agent.id}?call=${call.id}&i=${i + 1}`,
+      }),
+    );
+  }
+  // Nobody picked up: tell the caller, and text the owner so the lead isn't lost.
+  await calls.patchCall(call.id, { transferMissed: true });
+  const ownerCell = agent.data.emergencyCell || agent.data.transferNumber;
+  if (ownerCell) {
+    sms
+      .deliver({ user, from: agent.data.phoneNumber, to: ownerCell, kind: 'missed_transfer', relatedId: call.id, body: `Missed transfer: ${call.data.transferWhisper || 'a caller'} Call back ${call.data.from || ''}`.trim() })
+      .catch((err) => console.warn('[sms] missed transfer', err.message));
+  }
+  res.send(tw.sayTwiml("Sorry, nobody could pick up right now. We've sent your details to the team and someone will call you back shortly."));
+  void owner;
+}));
+
+app.post('/twilio/recording/:agentId', wrap(async (req, res) => {
+  const { agent, invalid } = await twilioContext(req);
+  if (invalid || !agent) return res.status(invalid ? 403 : 404).end();
+  const call = await store.getCallBySid(str(req.body.CallSid));
+  if (call && call.agent_id === agent.id && str(req.body.RecordingStatus) === 'completed') {
+    await calls.patchCall(call.id, { recordingSid: str(req.body.RecordingSid), recordingDurationSec: Number(req.body.RecordingDuration) || null });
+  }
+  res.status(204).end();
+}));
+
+// Async voicemail detection on outbound calls.
+app.post('/twilio/amd/:agentId', wrap(async (req, res) => {
+  const { agent, invalid } = await twilioContext(req);
+  if (invalid || !agent) return res.status(invalid ? 403 : 404).end();
+  const call = await store.getCallBySid(str(req.body.CallSid));
+  const answeredBy = str(req.body.AnsweredBy);
+  if (call && call.agent_id === agent.id) {
+    await calls.patchCall(call.id, { answeredBy });
+    if (/^machine|^fax/.test(answeredBy)) live.active.get(call.id)?.voicemail();
   }
   res.status(204).end();
 }));
@@ -693,6 +919,37 @@ const testWss = new WebSocketServer({ noServer: true, maxPayload: 1 << 20 });
 server.on('upgrade', async (req, socket, head) => {
   const { pathname, searchParams } = new URL(req.url, 'http://x');
   if (pathname === '/twilio/media') return twilioWss.handleUpgrade(req, socket, head, (ws) => onTwilioStream(ws));
+  if (pathname === '/ws/demo') {
+    // Public homepage demo: no login, fixed receptionists, spend and rate limits in demo.js.
+    const origin = req.headers.origin;
+    const host = req.headers['x-forwarded-host'] || req.headers.host;
+    let ok = false;
+    try {
+      ok = !!origin && new URL(origin).host === host;
+    } catch {}
+    const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '';
+    const gate = ok && live.canAccept().ok ? demo.admit(ip) : { available: false, reason: ok ? 'busy' : 'forbidden' };
+    let owner = null;
+    let agent = null;
+    try {
+      owner = gate.available ? await store.getUser(demo.USER_ID) : null;
+      agent = owner ? await store.getAgent(demo.agentFor(searchParams.get('s'))) : null;
+    } catch (e) {
+      console.error('[demo] lookup failed', e.message);
+    }
+    if (gate.ticket && !agent) demo.finish(gate.ticket);
+    return testWss.handleUpgrade(req, socket, head, (ws) => {
+      if (!agent) {
+        ws.send(JSON.stringify({ event: 'error', message: DEMO_MESSAGES[gate.reason] || DEMO_MESSAGES.busy }));
+        return setTimeout(() => ws.close(), 300);
+      }
+      ws.on('close', () => demo.finish(gate.ticket));
+      onTestCall(ws, owner, agent, { mode: 'inbound', name: '', notes: '', number: '', hd: searchParams.get('hd') !== '0', demo: gate.ticket }).catch((e) => {
+        console.error('[demo] call failed', e.message);
+        ws.close();
+      });
+    });
+  }
   if (pathname === '/ws/test') {
     if (!live.canAccept().ok) {
       socket.write('HTTP/1.1 503 Service Unavailable\r\n\r\n');
@@ -728,7 +985,26 @@ server.on('upgrade', async (req, socket, head) => {
         sim.name = contact.name;
         sim.followUp = forms.followUpScript(forms.normalize(formRow.data), { contact, data: latest?.data || null });
       }
-      return testWss.handleUpgrade(req, socket, head, (ws) => onTestCall(ws, user, agent, sim));
+      // No OpenAI key of their own (or their agency's): use the shared trial key, within its limits.
+      let trial = null;
+      if (!live.openaiKeyFor(await accounts.withPlatformKeys(user))) {
+        const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '';
+        trial = demo.admit(ip, user.id);
+      }
+      return testWss.handleUpgrade(req, socket, head, (ws) => {
+        if (trial && !trial.available) {
+          ws.send(JSON.stringify({ event: 'error', message: demo.MESSAGES[trial.reason] || demo.MESSAGES.busy }));
+          return setTimeout(() => ws.close(), 300);
+        }
+        if (trial) {
+          ws.on('close', () => demo.finish(trial.ticket));
+          sim.demo = trial.ticket;
+        }
+        onTestCall(ws, user, agent, sim).catch((e) => {
+          console.error('[test] call failed', e.message);
+          ws.close();
+        });
+      });
     } catch {
       socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
       return socket.destroy();
@@ -768,6 +1044,10 @@ function onTwilioStream(ws) {
       if (!call || !agent || !user) return ws.close();
       const callSid = m.start?.callSid || call.call_sid;
       if (callSid && callSid !== call.call_sid) await calls.patchCall(call.id, { call_sid: callSid });
+      const pub = (process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, '');
+      if (agent.data.recordCalls && callSid && pub) {
+        tw.startRecording(user, callSid, `${pub}/twilio/recording/${agent.id}`).catch((err) => console.warn('[record]', err.message));
+      }
       bridge = live.startBridge({
         call,
         agent,
@@ -777,7 +1057,17 @@ function onTwilioStream(ws) {
           sendAudio: (payload) => sendTw({ event: 'media', streamSid, media: { payload } }),
           clear: () => sendTw({ event: 'clear', streamSid }),
           hangup: () => tw.hangup(user, callSid),
-          transfer: (number) => tw.transfer(user, callSid, number, agent.data.phoneNumber),
+          transfer: async (number, info = {}) => {
+            // Warm transfer: the person answering hears who is calling and why, and if they don't pick up
+            // the backup numbers are tried in order.
+            const queue = [number, ...agents.phoneList(agent.data.backupNumbers, 4).filter((n) => n !== number)];
+            await calls.patchCall(call.id, { transferQueue: queue, transferWhisper: info.whisper || '' });
+            const pub = (process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, '');
+            const opts = pub
+              ? { whisperUrl: `${pub}/twilio/whisper/${agent.id}?call=${call.id}`, actionUrl: `${pub}/twilio/dial/${agent.id}?call=${call.id}&i=1` }
+              : {};
+            return tw.transfer(user, callSid, number, agent.data.phoneNumber, opts);
+          },
           fail: () => tw.client(user).calls(callSid).update({ twiml: tw.sayTwiml('Sorry, the assistant is unavailable right now. Please try again later.') }).catch(() => {}),
         },
       });
@@ -790,8 +1080,19 @@ function onTwilioStream(ws) {
 }
 
 // Browser test call: same bridge, the browser speaks mu-law over a small JSON protocol.
+const DEMO_MESSAGES = {
+  off: 'The live demo is switched off right now.',
+  budget: 'The live demo has been used up for now. Sign up to try it with your own shop.',
+  busy: 'All demo lines are busy. Try again in a minute.',
+  limit: 'You have used your 3 demo calls for this hour. Sign up to keep testing.',
+  forbidden: 'This demo only runs on our website.',
+};
+
 async function onTestCall(ws, owner, agent, sim) {
-  const user = await accounts.withPlatformKeys(owner);
+  let user = await accounts.withPlatformKeys(owner);
+  if (sim.demo && !live.openaiKeyFor(user)) user = { ...user, data: { ...user.data, openaiKeyEnc: S.encrypt(demo.KEY()) } };
+  // Calls on the shared key are capped at the demo length.
+  if (sim.demo) agent = { ...agent, data: { ...agent.data, maxMinutes: Math.min(Number(agent.data.maxMinutes) || 10, demo.MAX_MINUTES()) } };
   const send = (m) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m));
   // Simulated phone call in the browser: same bridge, prompts and tools as a real Twilio call.
   const own = agent.data.phoneNumber || '+15550100000';
@@ -806,7 +1107,13 @@ async function onTestCall(ws, owner, agent, sim) {
     contact: sim.mode === 'outbound' ? { name: sim.name, notes: sim.followUp ? `Filled in the "${sim.followUp.formName}" form.` : sim.notes } : null,
   });
   if (sim.followUp) call = await calls.patchCall(call.id, { followUp: sim.followUp });
+  if (sim.demo) call = await calls.patchCall(call.id, { trialKey: true });
   send({ event: 'call', callId: call.id });
+  if (sim.demo) {
+    // Backstop to the receptionist's own max duration: the socket closes regardless.
+    const hard = setTimeout(() => ws.close(), (demo.MAX_MINUTES() * 60 + 20) * 1000);
+    ws.on('close', () => clearTimeout(hard));
+  }
   const bridge = live.startBridge({
     call,
     agent,
@@ -851,6 +1158,7 @@ async function onTestCall(ws, owner, agent, sim) {
 
 async function main() {
   await store.init();
+  await demo.ensure().catch((e) => console.error('[demo] setup failed', e.message));
   const port = Number(process.env.PORT) || 3000;
   server.listen(port, '0.0.0.0', () => console.log(`[server] listening on :${port} (store: ${store.kind})`));
   forms.startDialer(); // places queued form follow-up calls (safe on every replica)

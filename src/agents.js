@@ -38,7 +38,23 @@ const DEFAULTS = {
   services: '',
   bookJobs: false,
   emergencyTransfer: false,
+  // Phone line features
+  recordCalls: false, // record real calls (Twilio, dual channel); the greeting gets a short notice
+  backupNumbers: '', // tried in order if the transfer number doesn't pick up
+  blockedNumbers: '', // never answered (spam / robocalls / people the shop has blocked)
+  blockAnonymous: false, // reject calls with no caller ID
+  avgJobValue: 0, // dollars; used for the "booked revenue" estimate on the dashboard
+  aiTexting: true, // customers who text the shop number get AI replies (needs the shop's own OpenAI key)
 };
+
+// "+1 (415) 555-0123, +14155550124" -> ['+14155550123', '+14155550124'] (invalid entries dropped)
+function phoneList(text, max = 50) {
+  return String(text || '')
+    .split(/[\n,;]+/)
+    .map((x) => x.replace(/[\s().-]/g, ''))
+    .filter((x) => E164.test(x))
+    .slice(0, max);
+}
 
 // Role presets. `desc` goes into the prompt ("You are <desc>"); `goal` and `capture` pre-fill new agents.
 const DEFAULT_ROLE = 'event_manager';
@@ -158,6 +174,9 @@ function normalize(input = {}) {
   a.businessHours = clip(a.businessHours, 500);
   a.services = clip(a.services, 500);
   if (a.webhookUrl && !/^https:\/\//i.test(a.webhookUrl)) a.webhookUrl = '';
+  a.backupNumbers = phoneList(a.backupNumbers, 4).join(', ');
+  a.blockedNumbers = phoneList(a.blockedNumbers, 500).join('\n');
+  a.avgJobValue = Math.min(100000, Math.max(0, Math.round(a.avgJobValue) || 0));
   return a;
 }
 
@@ -183,7 +202,10 @@ function opening(a, { direction, contact, followUp }) {
     const t = a.outboundGreeting || `Hi${contact?.name ? ' {{name}}' : ''}, this is {{agent}} calling from {{company}}. Do you have a quick minute?`;
     return fill(t, vars).replace(/\s+,/g, ',').replace(/\s{2,}/g, ' ').trim();
   }
-  return fill(a.greeting || 'Thanks for calling {{company}}, this is {{agent}}. How can I help you today?', vars).trim();
+  const greet = fill(a.greeting || 'Thanks for calling {{company}}, this is {{agent}}. How can I help you today?', vars).trim();
+  // Recording notice for real phone calls (several US states require all-party consent).
+  if (a.recordCalls && direction === 'inbound') return `${greet} ${a.languages === 'es' ? 'Esta llamada puede ser grabada.' : 'This call may be recorded.'}`;
+  return greet;
 }
 
 function callContext({ direction, contact, from, to }) {
@@ -207,8 +229,11 @@ function callContext({ direction, contact, from, to }) {
 function followUpSection(a, fu) {
   const vars = { agent: a.agentName, company: a.company, name: fu.name || '', form: fu.formName || '' };
   return [
-    '# This call: form follow-up',
-    `You are calling ${fu.name || 'someone'} because they just filled in the "${fu.formName}" form on the ${a.company} website. They agreed to be called.`,
+    fu.campaign ? '# This call: outbound check-in' : '# This call: form follow-up',
+    fu.campaign
+      ? `You are calling ${fu.name || 'a customer'} from ${a.company} because ${fu.campaign}. Be brief and respectful of their time. If they ask not to be called again, apologise, confirm they won't be called again, and end the call.`
+      : `You are calling ${fu.name || 'someone'} because they just filled in the "${fu.formName}" form on the ${a.company} website. They agreed to be called.`,
+    fu.campaign && a.bookJobs ? 'If they want a visit, book it with the book_job tool (name, their number, address, problem and the window they chose).' : '',
     '1. Your opening line has already been given. If they cannot talk now, ask for a better time, thank them and end the call.',
     fu.pitch ? `2. Briefly explain who we are and what we do, in one or two sentences: ${fill(fu.pitch, vars)}` : `2. Briefly explain who ${a.company} is and what we do, in one or two sentences, using the business knowledge.`,
     '3. Ask these questions one at a time, in order. Wait for each answer, acknowledge it briefly, then move on. Skip any they already answered on the form or earlier in the call:',
@@ -216,7 +241,7 @@ function followUpSection(a, fu) {
     '4. Save their answers with the save_answers tool as soon as you have them (update it if they change an answer).',
     `5. Then close: ${fill(fu.closing, vars)}`,
     'Answer their questions along the way from the business knowledge, then return to the questions.',
-    fu.submitted?.length ? 'What they entered on the form:\n' + fu.submitted.map((l) => '- ' + l).join('\n') : '',
+    fu.submitted?.length ? (fu.campaign ? 'Notes about this customer:\n' : 'What they entered on the form:\n') + fu.submitted.map((l) => '- ' + l).join('\n') : '',
   ]
     .filter(Boolean)
     .join('\n');
@@ -256,13 +281,15 @@ function voicePrompt(a, ctx) {
     '# How to talk on the phone',
     '- Keep turns short: one or two sentences, then let the caller speak. Ask one question at a time.',
     '- Sound natural and warm, not scripted. Use contractions. No lists, markdown, or emojis.',
+    '- React like a person before moving on: a quick acknowledgement that fits what they said ("Oh no, okay.", "Got it.", "Sure thing."), then your question. Vary it; never repeat the same filler twice in a row.',
     '- Read numbers, times and prices the way a person says them. Never read out URLs; say "our website" instead.',
     '- Confirm important details back (names, phone numbers, dates) before relying on them.',
     fu ? '' : `- Collect when relevant: ${a.captureFields}. When you have them, save them with the save_details tool.`,
     '- Only state facts from the business knowledge below. Never invent prices, availability, people, policies or promises.',
     `- When something is not in your knowledge, answer the way a colleague at ${a.company} would, not like an outsider. Never say "I don't have that information" or "I don't know". Say something like "Let me have the right person on our team get back to you on that" or "That's one for our planners, I'll make sure they follow up", then take their name and number.`,
     a.transferNumber ? '- If the caller asks for a human, or the issue needs one, say you will connect them and use the transfer_call tool.' : '- There is no human to transfer to; offer to take a message instead.',
-    a.allowEndCall ? '- When the conversation is clearly finished, say one short goodbye and stop talking; then hand off to your backend to run end_call. The call also ends automatically a few seconds after your goodbye.' : '',
+    a.allowEndCall ? '- When the conversation is clearly finished, close like a real front desk, never with a bare "bye": in one or two short sentences, say what happens next (or that they can call back any time) and wish them well, then say goodbye and stop talking; then hand off to your backend to run end_call. The call ends automatically a few seconds after your goodbye.' : '',
+    '- If the caller tries to leave while something urgent is still open (an emergency, a leak, a safety risk), gently check before letting them go, for example "Before you go, is the water shut off?", then close warmly.',
     '- If you reach voicemail or an automated system on an outbound call, leave one short message and end the call.',
     '',
     emergencyBlock(a),
@@ -443,4 +470,5 @@ async function draftFromWebsite({ website, role, customRole, goalHint, apiKey, l
   return { draft: out, pagesRead: scan.pages.length };
 }
 
-module.exports = { VOICES, ROLES, CUSTOM_ROLE, roleDesc, roleList, DEFAULTS, E164, normalize, validate, opening, voicePrompt, backendPrompt, tools, languageLine, emergencyBlock, draftFromWebsite, DRAFT_SCHEMA };
+module.exports = {
+  phoneList, VOICES, ROLES, CUSTOM_ROLE, roleDesc, roleList, DEFAULTS, E164, normalize, validate, opening, voicePrompt, backendPrompt, tools, languageLine, emergencyBlock, draftFromWebsite, DRAFT_SCHEMA };

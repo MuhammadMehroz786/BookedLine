@@ -273,6 +273,15 @@ tbody tr:hover td { background: var(--hover); }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 12px; }
 .stat { padding: 14px 16px; }
 .stat .n { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.03em; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.res-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 20px; }
+.res-tile .n { font-size: 1.45rem; font-weight: 600; letter-spacing: -0.03em; margin: 2px 0; font-variant-numeric: tabular-nums; }
+.res-bars { margin-top: 18px; display: grid; gap: 8px; }
+.res-bar { display: grid; grid-template-columns: 130px 1fr 36px; align-items: center; gap: 10px; font-size: 13px; }
+.res-bar .track { height: 8px; border-radius: 4px; background: color-mix(in srgb, currentColor 8%, transparent); overflow: hidden; }
+.res-bar .track i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.res-bar b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.seg { display: flex; gap: 4px; }
+@media (max-width: 900px) { .res-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .stat-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 12px; }
 .chart { width: 100%; height: 96px; display: block; }
 .setup { display: grid; grid-template-columns: repeat(4, 1fr); }
@@ -543,3 +552,4 @@ th { font-size: 11.5px; font-weight: 500; color: var(--muted); background: var(-
   .setup .s { border-right: 0; border-bottom: 1px solid var(--line); }
 }
 .wiz > .card, .dash-grid > .card { margin-top: 0; }
+.page > .card + .dash-grid { margin-top: 16px; }

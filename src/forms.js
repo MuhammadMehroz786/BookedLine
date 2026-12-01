@@ -51,6 +51,39 @@ const DEFAULTS = {
     closing: "Thanks so much. Someone from our team will follow up with next steps shortly. Have a great day!",
   },
   ghl: { enabled: true, tags: 'voice-factory, form-lead', callTag: 'ai-call-completed' },
+  kind: 'form', // 'form' (public lead form) or 'campaign' (outbound calls to an imported contact list)
+  campaign: { reason: '', template: '', timezone: 'America/Chicago', startHour: 9, endHour: 19, weekends: false, perHour: 20, paused: false },
+};
+
+// Ready-made outbound campaigns for plumbing and HVAC shops.
+const CAMPAIGN_TEMPLATES = {
+  tuneup: {
+    label: 'Seasonal tune-up reminder',
+    name: 'Tune-up reminders',
+    reason: 'they are an existing customer and it is time for their seasonal tune-up',
+    opening: "Hi {{name}}, this is {{agent}} from {{company}}. Quick reason for the call: it's about time for your seasonal tune-up. Have you got a minute?",
+    pitch: 'A tune-up keeps the system running efficiently, catches small problems before they become breakdowns, and keeps the warranty valid. Use the prices in the business knowledge.',
+    questions: ['Would you like us to come out for a tune-up?', 'Which day and two-hour window works best for you?', 'Is the service address still the same?'],
+    closing: "Perfect, you're all set. You'll get a text to confirm. Thanks, {{name}}, have a great day!",
+  },
+  estimate: {
+    label: 'Estimate follow-up',
+    name: 'Estimate follow-ups',
+    reason: 'we gave them an estimate recently and are checking whether they want to go ahead',
+    opening: "Hi {{name}}, it's {{agent}} from {{company}}. I'm following up on the estimate we sent you. Is now an okay time?",
+    pitch: 'Check if they have questions about the estimate, and if they are ready, book the work.',
+    questions: ['Did you get a chance to look over the estimate?', 'Do you have any questions, or anything holding you back?', 'Would you like to get it scheduled? Which day and window works?'],
+    closing: "Thanks, {{name}}. I'll pass this to the team and they'll confirm by text. Have a good one!",
+  },
+  winback: {
+    label: 'Past customer check-in',
+    name: 'Past customer check-ins',
+    reason: 'they are a past customer we have not seen in a while',
+    opening: "Hi {{name}}, this is {{agent}} from {{company}}. It's been a while since we were out at your place, so I'm just checking in. Got a quick minute?",
+    pitch: 'Ask if anything needs attention (leaks, water heater, heating or cooling) and offer to book a visit or a tune-up.',
+    questions: ['Is everything working well at home, or is anything acting up?', 'Would you like us to take a look? Which day and window works?'],
+    closing: 'Great, thanks {{name}}. If anything comes up, just call or text us anytime. Take care!',
+  },
 };
 
 // ---------------------------------------------------------------- config
@@ -112,7 +145,137 @@ function normalize(input = {}) {
       closing: clip(str(call.closing) || DEFAULTS.call.closing, 500),
     },
     ghl: { enabled: !!g.enabled, tags: clip(str(g.tags), 300), callTag: clip(str(g.callTag), 80) },
+    kind: d.kind === 'campaign' ? 'campaign' : 'form',
+    campaign: normalizeCampaign(input.campaign),
   };
+}
+
+function validTimezone(tz) {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function normalizeCampaign(input) {
+  const c = { ...DEFAULTS.campaign, ...(input || {}) };
+  const hour = (v, dflt) => {
+    const n = Math.round(Number(v));
+    return Number.isFinite(n) ? Math.min(23, Math.max(0, n)) : dflt;
+  };
+  const out = {
+    reason: clip(str(c.reason), 300),
+    template: CAMPAIGN_TEMPLATES[c.template] ? c.template : '',
+    timezone: validTimezone(str(c.timezone)) ? str(c.timezone) : DEFAULTS.campaign.timezone,
+    startHour: hour(c.startHour, 9),
+    endHour: hour(c.endHour, 19),
+    weekends: !!c.weekends,
+    perHour: Math.min(120, Math.max(1, Math.round(Number(c.perHour)) || 20)),
+    paused: !!c.paused,
+  };
+  // TCPA quiet hours: never before 8 a.m. or after 9 p.m. in the shop's time zone.
+  out.startHour = Math.max(8, out.startHour);
+  out.endHour = Math.min(21, Math.max(out.startHour + 1, out.endHour));
+  return out;
+}
+
+// Local hour and weekday in the campaign's time zone.
+function localParts(date, tz) {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', hourCycle: 'h23', weekday: 'short' })
+      .formatToParts(date)
+      .map((x) => [x.type, x.value]),
+  );
+  return { hour: Number(p.hour), weekend: p.weekday === 'Sat' || p.weekday === 'Sun' };
+}
+
+function inCallingWindow(c, date = new Date()) {
+  const { hour, weekend } = localParts(date, c.timezone);
+  if (weekend && !c.weekends) return false;
+  return hour >= c.startHour && hour < c.endHour;
+}
+
+// The next moment (checked in 15-minute steps, up to 8 days ahead) when calling is allowed.
+function nextWindow(c, from = new Date()) {
+  if (inCallingWindow(c, from)) return new Date(from);
+  const t = new Date(from);
+  t.setSeconds(0, 0);
+  t.setMinutes(Math.ceil(t.getMinutes() / 15) * 15);
+  for (let i = 0; i < 4 * 24 * 8; i++, t.setMinutes(t.getMinutes() + 15)) if (inCallingWindow(c, t)) return new Date(t);
+  return new Date(from.getTime() + 24 * 3600 * 1000);
+}
+
+// "Name, phone, notes" per line. A pasted spreadsheet works too (tabs, commas or semicolons).
+function parseContacts(text, defaultCountry = '+1') {
+  const contacts = [];
+  const skipped = [];
+  const seen = new Set();
+  for (const raw of String(text || '').split(/\r?\n/).slice(0, 2000)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const cells = line.split(/\t|,|;/).map((x) => x.trim());
+    const phoneIdx = cells.findIndex((x) => /\d{3}/.test(x) && toE164(x, defaultCountry));
+    if (phoneIdx < 0) {
+      if (!/name|phone/i.test(line)) skipped.push(clip(line, 80)); // a header row is not an error
+      continue;
+    }
+    const phone = toE164(cells[phoneIdx], defaultCountry);
+    if (seen.has(phone)) continue;
+    seen.add(phone);
+    const rest = cells.filter((_, i) => i !== phoneIdx);
+    contacts.push({ name: clip(rest[0] || '', 80), phone, notes: clip(rest.slice(1).filter(Boolean).join(', '), 300) });
+  }
+  return { contacts, skipped };
+}
+
+// Adds contacts to a campaign, spaced out at the campaign's pace inside its calling window.
+async function importContacts(row, text, { consent, blocked = [] } = {}) {
+  const form = normalize(row.data);
+  if (form.kind !== 'campaign') throw new FormError('Contacts can only be added to a campaign');
+  if (!consent) throw new FormError('Confirm these contacts agreed to hear from you');
+  const { contacts, skipped } = parseContacts(text, form.defaultCountry);
+  const subs = await store.listSubmissions(row.user_id, { formId: row.id, limit: 5000 });
+  const existing = new Set(subs.map((x) => x.data?.contact?.phone));
+  const gap = 3600000 / form.campaign.perHour;
+  const queued = subs.filter((x) => x.data?.callStatus === 'scheduled').map((x) => Date.parse(x.data.callAt) + gap);
+  let at = Math.max(Date.now() + 30000, ...queued);
+  let added = 0;
+  let duplicates = 0;
+  let doNotCall = 0;
+  for (const c of contacts) {
+    if (existing.has(c.phone)) {
+      duplicates++;
+      continue;
+    }
+    if (blocked.includes(c.phone)) {
+      doNotCall++;
+      continue;
+    }
+    const when = nextWindow(form.campaign, new Date(at));
+    at = when.getTime() + gap;
+    await store.saveSubmission({
+      id: uid('sub_'),
+      user_id: row.user_id,
+      form_id: row.id,
+      data: {
+        formName: form.name,
+        source: 'campaign',
+        fields: [{ id: 'notes', label: 'Notes' }],
+        answers: c.notes ? { notes: c.notes } : {},
+        contact: { name: c.name, phone: c.phone, email: '' },
+        consent: { given: true, text: 'Imported by the shop, who confirmed these contacts agreed to be contacted.', at: new Date().toISOString(), source: 'import' },
+        callStatus: 'scheduled',
+        callAt: when.toISOString(),
+        callAttempts: 0,
+        ghl: { status: 'off' },
+      },
+    });
+    added++;
+  }
+  setImmediate(tick);
+  return { added, duplicates, doNotCall, skipped };
 }
 
 const tagList = (s) => String(s || '').split(',').map((t) => t.trim()).filter(Boolean).slice(0, 10);
@@ -282,6 +445,7 @@ function followUpScript(form, { submissionId = null, contact = {}, data = null }
     closing: form.call.closing,
     submitted: data ? answersText(data) : [],
     name: contact.name || '',
+    campaign: form.kind === 'campaign' ? form.campaign.reason || 'we are reaching out to our customers' : '',
   };
 }
 
@@ -307,6 +471,12 @@ async function placeFollowUp(sub) {
     // Busy or draining: try again shortly rather than failing the lead.
     return store.patchSubmissionData(sub.id, { callStatus: 'scheduled', callAt: new Date(Date.now() + 60000).toISOString() });
   }
+  if (form.kind === 'campaign') {
+    // Paused, or outside calling hours: put the contact back in the queue for later.
+    if (form.campaign.paused) return store.patchSubmissionData(sub.id, { callStatus: 'scheduled', callAt: new Date(Date.now() + 10 * 60000).toISOString() });
+    if (!inCallingWindow(form.campaign)) return store.patchSubmissionData(sub.id, { callStatus: 'scheduled', callAt: nextWindow(form.campaign).toISOString() });
+    if (agents.phoneList(agentRow.data.blockedNumbers, 500).includes(sub.data.contact.phone)) return fail('do_not_call', 'On the do-not-call list');
+  }
   const d = sub.data;
   const a = agents.normalize(agentRow.data);
   const call = await calls.createCall({
@@ -315,12 +485,12 @@ async function placeFollowUp(sub) {
     direction: 'outbound',
     from: a.phoneNumber,
     to: d.contact.phone,
-    contact: { name: d.contact.name, notes: `Filled in the "${d.formName}" form.` },
+    contact: { name: d.contact.name, notes: form.kind === 'campaign' ? `Campaign: ${d.formName}. ${d.answers?.notes || ''}`.trim() : `Filled in the "${d.formName}" form.` },
   });
   await calls.patchCall(call.id, { followUp: followUpScript(form, { submissionId: sub.id, contact: d.contact, data: d }) });
   const twiml = tw.streamTwiml(`${base.replace(/^http/, 'ws')}/twilio/media`, { callId: call.id, token: secrets.makeToken('stream', call.id, STREAM_TTL) });
   try {
-    const sid = await tw.placeCall(platform, { from: a.phoneNumber, to: d.contact.phone, twiml, statusCallback: `${base}/twilio/status/${agentRow.id}`, timeLimitSec: a.maxMinutes * 60 + 30 });
+    const sid = await tw.placeCall(platform, { from: a.phoneNumber, to: d.contact.phone, twiml, statusCallback: `${base}/twilio/status/${agentRow.id}`, timeLimitSec: a.maxMinutes * 60 + 30, amdCallback: `${base}/twilio/amd/${agentRow.id}` });
     await calls.patchCall(call.id, { call_sid: sid, status: 'dialing' });
     await store.patchSubmissionData(sub.id, { callStatus: 'calling', callId: call.id, callAttempts: (d.callAttempts || 0) + 1, callError: null });
   } catch (err) {
@@ -417,9 +587,24 @@ async function onCallFinished(call, analysis, apiKey) {
   });
   const formRow = await store.getForm(sub.form_id);
   if (formRow) await pushCallToGhl(updated, normalize(formRow.data));
+  // "Don't call me again" puts the number on the shop's do-not-call (blocked) list.
+  const callerSaid = (d.transcript || []).filter((t) => t.role === 'caller').map((t) => t.text).join(' ');
+  if (DNC_RE.test(callerSaid) && sub.data?.contact?.phone) {
+    const agentRow = await store.getAgent(call.agent_id);
+    if (agentRow) {
+      const list = agents.phoneList(agentRow.data.blockedNumbers, 500);
+      if (!list.includes(sub.data.contact.phone)) list.push(sub.data.contact.phone);
+      agentRow.data = agents.normalize({ ...agentRow.data, blockedNumbers: list.join('\n') });
+      await store.saveAgent(agentRow);
+      await store.patchSubmissionData(sub.id, { doNotCall: true });
+    }
+  }
 }
+
+const DNC_RE = /\b(don'?t|do not|stop) (call|calling|contact|contacting) (me|us|here)\b|\bremove (me|my number)\b|\bdo not call list\b|\bno (me )?llamen\b/i;
 
 module.exports = {
   FIELD_TYPES, DEFAULTS, normalize, problems, publicView, toE164, submit, syncToGhl, followUpScript,
+  CAMPAIGN_TEMPLATES, parseContacts, importContacts, inCallingWindow, nextWindow, DNC_RE,
   startDialer, stopDialer, tick, scheduleNow, onCallFinished, answersSchema, FormError,
 };

@@ -11,11 +11,12 @@ const ROUTES = {
   '/product': 'product',
   '/shops': 'shops',
   '/agencies': 'agencies',
+  '/solar': 'solar',
   '/pricing': 'pricing',
   '/faq': 'faq',
 };
 // Sub-pages that should also highlight their parent dropdown in the nav.
-const SECTION = { shops: 'solutions', agencies: 'solutions' };
+const SECTION = { shops: 'solutions', agencies: 'solutions', solar: 'solutions' };
 const cache = new Map();
 
 function meta(src, key) {

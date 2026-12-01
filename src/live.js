@@ -93,7 +93,7 @@ function startBridge({ call, agent, user, transport }) {
   let watchTimer = null;
   let ws = null;
 
-  const bridge = { id: call.id, pushAudio, stop, transcript };
+  const bridge = { id: call.id, pushAudio, stop, transcript, notice, voicemail };
   active.set(call.id, bridge);
 
   calls.patchCall(call.id, { status: 'in-progress', startedAt: new Date(startedAt).toISOString(), heartbeatAt: new Date().toISOString(), model: LIVE_MODEL(), voice: a.voice }).catch(() => {});
@@ -263,7 +263,11 @@ function startBridge({ call, agent, user, transport }) {
     if (!ready || stopped || endedReason) return;
     const now = Date.now();
     const quietSince = Math.max(lastCaller, voiceEnd);
-    if (a.allowEndCall && farewellAt && CLOSING.test(callerSinceFarewell) && now - quietSince > 3500) return endCall('agent_ended', 'goodbye detected');
+    // If the caller already said goodbye before the agent's farewell, hang up quickly once it has played.
+    const lastCallerTurn = [...transcript].reverse().find((t) => t.role === 'caller');
+    const callerSaidBye = !!lastCallerTurn && /\b(bye|good ?bye|take care|see you)\b/i.test(lastCallerTurn.text) && CLOSING.test(lastCallerTurn.text);
+    const wait = callerSaidBye && !callerSinceFarewell.trim() ? 1500 : 3500;
+    if (a.allowEndCall && farewellAt && CLOSING.test(callerSinceFarewell) && now - quietSince > wait) return endCall('agent_ended', 'goodbye detected');
     if (now - quietSince > SILENCE_MS) endCall('silence_timeout');
   }, 1000);
 
@@ -422,12 +426,50 @@ function startBridge({ call, agent, user, transport }) {
     calls.patchCall(call.id, { transferredTo: number, endNote: clip(reason || '', 300), emergency: String(reason || '').startsWith('emergency') ? true : undefined }).catch(() => {});
     if (!opts.immediate) await drain();
     try {
-      await transport.transfer(number);
+      await transport.transfer(number, { whisper: whisperText(reason) });
     } catch (err) {
       log('transfer failed', err.message);
       calls.patchCall(call.id, { lastError: `Transfer failed: ${clip(err.message, 200)}` }).catch(() => {});
     }
     stop('transferred');
+  }
+
+  // What the person picking up the transfer hears first: who is calling and why, in one breath.
+  function whisperText(reason) {
+    const said = transcript.filter((t) => t.role === 'caller').map((t) => t.text).join(' ');
+    const name = captured.name || '';
+    const problem = captured.problem || captured.reason || captured.problem_description || clip(said, 140);
+    const address = captured.address || captured.service_address || '';
+    const urgent = String(reason || '').startsWith('emergency');
+    return clip(
+      [
+        `${urgent ? 'Emergency call' : 'Transferred call'} for ${a.company || 'the shop'}.`,
+        name ? `Caller: ${name}.` : '',
+        problem ? `Problem: ${problem}.` : '',
+        address ? `Address: ${address}.` : '',
+        'Connecting you now.',
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .replace(/\.\./g, '.'),
+      400,
+    );
+  }
+
+  // Extra instruction mid-call (e.g. the line turned out to be voicemail).
+  function notice(text) {
+    if (!ready || stopped) return;
+    send({ type: 'session.instructions.append', delegation_id: null, content: text });
+  }
+
+  // Outbound call reached an answering machine: leave one short message, then hang up.
+  let voicemailMode = false;
+  function voicemail() {
+    if (voicemailMode || stopped || endedReason) return;
+    voicemailMode = true;
+    calls.patchCall(call.id, { answeredBy: 'machine', voicemail: true }).catch(() => {});
+    notice('You reached voicemail, not a person. Leave one short message now: who you are, why you called, and a callback number if you have one. Then say goodbye and stop.');
+    setTimeout(() => endCall('voicemail', 'left a voicemail'), 30000);
   }
 
   function fail(message) {
