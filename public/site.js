@@ -51,27 +51,27 @@
       {
         date: 'Tuesday, December 1', time: '9:14',
         items: [
-          { icon: '📞', color: '#dc790a', name: 'BookedLine', when: 'now', text: 'Answered Maria Lopez · water heater leak, not urgent' },
-          { icon: '🗓️', color: '#12a150', name: 'New job booked', when: 'now', text: 'Tue 9–11 · 12 Oak St. Reply YES to confirm.' },
-          { icon: '💬', color: '#2563eb', name: 'You replied', when: 'now', text: 'YES' },
-          { icon: '✅', color: '#151b2a', name: 'Jobber', when: 'now', text: 'Job confirmed · Water heater repair · Tue 9–11' }
+          { icon: 'app', name: 'BookedLine', when: 'now', text: 'Answered Maria Lopez · water heater leak, not urgent' },
+          { icon: 'cal', name: 'New job booked', when: 'now', text: 'Tue 9–11 · 12 Oak St. Reply YES to confirm.' },
+          { icon: 'msg', name: 'You replied', when: 'now', text: 'YES' },
+          { icon: 'done', name: 'Jobber', when: 'now', text: 'Job confirmed · Water heater repair · Tue 9–11' }
         ]
       },
       {
         date: 'Saturday, December 5', time: '2:14',
         items: [
-          { icon: '🚨', color: '#e5383b', name: 'Emergency call', when: 'now', text: 'Jim Carter · burst pipe, basement flooding' },
-          { icon: '📲', color: '#dc790a', name: 'Transferring to you', when: 'now', text: 'BookedLine is connecting the caller to your cell' },
-          { icon: '✅', color: '#12a150', name: 'Connected in 4s', when: 'now', text: 'Transcript saved to your dashboard' }
+          { icon: 'alert', name: 'Emergency call', when: 'now', text: 'Jim Carter · burst pipe, basement flooding' },
+          { icon: 'transfer', name: 'Transferring to you', when: 'now', text: 'BookedLine is connecting the caller to your cell' },
+          { icon: 'done', name: 'Connected in 4s', when: 'now', text: 'Transcript saved to your dashboard' }
         ]
       },
       {
         date: 'Thursday, December 3', time: '6:05',
         items: [
-          { icon: '🇪🇸', color: '#2563eb', name: 'Call in Spanish', when: 'now', text: 'Ana Ruiz · la calefacción no funciona' },
-          { icon: '🗓️', color: '#12a150', name: 'New job booked', when: 'now', text: 'Wed 8–10 · booked in Spanish. Reply YES.' },
-          { icon: '💬', color: '#2563eb', name: 'You replied', when: 'now', text: 'YES' },
-          { icon: '✅', color: '#151b2a', name: 'Confirmation sent', when: 'now', text: 'Ana got her confirmation text in Spanish' }
+          { icon: 'es', name: 'Call in Spanish', when: 'now', text: 'Ana Ruiz · la calefacción no funciona' },
+          { icon: 'cal', name: 'New job booked', when: 'now', text: 'Wed 8–10 · booked in Spanish. Reply YES.' },
+          { icon: 'msg', name: 'You replied', when: 'now', text: 'YES' },
+          { icon: 'done', name: 'Confirmation sent', when: 'now', text: 'Ana got her confirmation text in Spanish' }
         ]
       }
     ];
@@ -82,11 +82,24 @@
     function wait(ms) { return new Promise(function (r) { timer = setTimeout(r, reduce ? 0 : ms); }); }
     function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
+    // iOS-style app icons (no emoji): a background and a white glyph, like a real notification.
+    var ICONS = {
+      app: ['#ffffff', '<img src="/logo.svg" alt="">'],
+      cal: ['#ffffff', '<svg viewBox="0 0 24 24"><text x="12" y="8.2" text-anchor="middle" font-size="5.6" font-weight="700" fill="#ff3b30" font-family="-apple-system,Helvetica,Arial">TUE</text><text x="12" y="20.5" text-anchor="middle" font-size="12.5" font-weight="400" fill="#111" font-family="-apple-system,Helvetica,Arial">1</text></svg>'],
+      msg: ['linear-gradient(180deg,#67e46f,#2fc94a)', '<svg viewBox="0 0 24 24"><path fill="#fff" d="M12 4C6.9 4 3 7.3 3 11.4c0 2.3 1.2 4.3 3.1 5.7-.1 1.2-.7 2.4-1.6 3.3 2 .1 3.7-.6 4.9-1.6 1 .3 2 .4 2.6.4 5.1 0 9-3.3 9-7.5S17.1 4 12 4z"/></svg>'],
+      done: ['linear-gradient(180deg,#34d07a,#12a150)', '<svg viewBox="0 0 24 24"><path fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" d="m6 12.5 4 4 8-9"/></svg>'],
+      alert: ['linear-gradient(180deg,#ff6b5e,#e5383b)', '<svg viewBox="0 0 24 24"><path fill="#fff" d="M12 3.5 22 20H2z"/><path fill="#e5383b" d="M11 9.5h2v5.5h-2zM11 16.5h2v2h-2z"/></svg>'],
+      transfer: ['linear-gradient(180deg,#f6a23c,#dc790a)', '<svg viewBox="0 0 24 24"><path fill="#fff" d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg>'],
+      es: ['linear-gradient(180deg,#5aa2ff,#2563eb)', '<svg viewBox="0 0 24 24"><text x="12" y="16.2" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fff" font-family="-apple-system,Helvetica,Arial">ES</text></svg>'],
+      you: ['linear-gradient(180deg,#9aa3b2,#6b7280)', '<svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="4" fill="#fff"/><path fill="#fff" d="M4.5 20a7.5 7.5 0 0 1 15 0z"/></svg>']
+    };
+
     function notification(n) {
+      var ic = ICONS[n.icon] || ICONS.app;
       var wrap = document.createElement('div');
       wrap.className = 'al-item';
       wrap.innerHTML = '<figure class="al-card"><div class="al-row">' +
-        '<div class="al-icon" style="background:' + n.color + '"><span>' + n.icon + '</span></div>' +
+        '<div class="al-icon" style="background:' + ic[0] + '">' + ic[1] + '</div>' +
         '<div class="al-body"><figcaption><span class="al-name">' + esc(n.name) + '</span><span class="al-dot">·</span><span class="al-when">' + esc(n.when) + '</span></figcaption>' +
         '<p>' + esc(n.text) + '</p></div></div></figure>';
       return wrap;
@@ -154,7 +167,7 @@
       var i = scene, c = i === 1 ? { date: 'Saturday, December 5', time: '2:14' } : clock();
       $('lsDate').textContent = c.date; $('lsTime').textContent = c.time; $('lsBarTime').textContent = c.time;
       list.innerHTML = ''; lines = {};
-      var st = push({ icon: '📞', color: '#dc790a', name: 'Rivera Plumbing', when: 'now', text: 'Checking the line…' });
+      var st = push({ icon: 'app', name: 'Rivera Plumbing', when: 'now', text: 'Checking the line…' });
       try {
         var r = await fetch('/api/demo', { cache: 'no-store' }).then(function (x) { return x.json(); });
         if (!r.available) {
@@ -168,18 +181,18 @@
             var el = lines[index];
             if (!el) {
               el = lines[index] = role === 'caller'
-                ? push({ icon: '🗣️', color: '#4b5563', name: 'You', when: 'now', text: text }, 'live-line')
-                : push({ icon: '📞', color: '#dc790a', name: 'Alex · receptionist', when: 'now', text: text }, 'live-line');
+                ? push({ icon: 'you', name: 'You', when: 'now', text: text }, 'live-line')
+                : push({ icon: 'app', name: 'Alex · receptionist', when: 'now', text: text }, 'live-line');
             } else setText(el, text);
           },
           onTool: function (name, a) {
-            if (name === 'book_job') push({ icon: '🗓️', color: '#12a150', name: 'New job booked', when: 'now', text: (a.window || 'Visit booked') + (a.problem ? ' · ' + a.problem : '') + '. Reply YES to confirm.' });
+            if (name === 'book_job') push({ icon: 'cal', name: 'New job booked', when: 'now', text: (a.window || 'Visit booked') + (a.problem ? ' · ' + a.problem : '') + '. Reply YES to confirm.' });
           },
           onEnd: function (reason) {
             reason = String(reason || '');
-            if (/transferred/.test(reason)) push({ icon: '🚨', color: '#e5383b', name: 'Transferring to you', when: 'now', text: 'Emergency. On a real line your cell rings now, at any hour.' });
+            if (/transferred/.test(reason)) push({ icon: 'alert', name: 'Transferring to you', when: 'now', text: 'Emergency. On a real line your cell rings now, at any hour.' });
             else if (/^error/.test(reason)) setText(st, reason.replace(/^error:\s*/, ''));
-            else push({ icon: '✅', color: '#151b2a', name: 'Call ended', when: 'now', text: 'On a real line the transcript and summary land in your dashboard.' });
+            else push({ icon: 'done', name: 'Call ended', when: 'now', text: 'On a real line the transcript and summary land in your dashboard.' });
             call = null; liveUi(false);
           }
         }, { demo: LIVE[i].s, hd: true });
