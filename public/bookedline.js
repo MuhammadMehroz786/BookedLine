@@ -291,9 +291,9 @@ async function renderHome() {
 
   async function renderMessages() {
     const { messages } = await api('/messages');
-    const label = { missed_call: 'Missed-call text', job_summary: 'Job summary', confirm: 'Confirmation', inbound: 'Reply' };
+    const label = { missed_call: 'Missed-call text', job_summary: 'Job summary', confirm: 'Confirmation', inbound: 'Incoming text', ai_reply: 'Receptionist reply', text_emergency: 'Emergency alert to you', missed_transfer: 'Missed transfer alert' };
     main.innerHTML = `
-      <div class="page-head"><div><h1>Texts</h1><p>Missed-call texts, job summaries to the owner, and YES replies.</p></div></div>
+      <div class="page-head"><div><h1>Texts</h1><p>Customer texts and the receptionist\u2019s replies, missed-call texts, job summaries and alerts to you.</p></div></div>
       <div class="page"><div class="card">${messages.length ? `<div class="table-wrap"><table><thead><tr><th>When</th><th>Kind</th><th>To</th><th>Message</th><th>Status</th></tr></thead><tbody>
         ${messages.map((m) => `<tr><td>${esc(when(m.at || m.created_at))}</td><td>${esc(label[m.kind] || m.kind || '')}</td><td>${esc(m.to || m.from || '')}</td><td class="wrap">${esc(m.body || '')}</td><td>${esc(m.status || '')}</td></tr>`).join('')}
       </tbody></table></div>` : '<div class="empty">No texts yet.</div>'}</div></div>`;

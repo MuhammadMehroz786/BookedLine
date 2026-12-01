@@ -364,6 +364,7 @@
         <div class="card"><div class="card-head"><div><h2>Behaviour</h2></div></div><div class="card-body" style="padding-top:6px;padding-bottom:6px">
           ${toggle('allowEndCall', 'End call', 'The agent can hang up once the conversation is finished.')}
           ${toggle('webSearch', 'Web search', 'Let the backend model look things up on the web. Answers may go beyond your knowledge base.')}
+          ${toggle('aiTexting', 'Answer texts', 'Customers who text your number get a reply from the receptionist: it answers questions, books visits and alerts you to emergencies. Uses your own OpenAI key.')}
         </div></div>
         <div class="card"><div class="card-head"><div><h2>Limits and handoff</h2></div></div><div class="card-body">
           <div class="grid2">

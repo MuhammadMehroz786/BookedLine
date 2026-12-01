@@ -488,6 +488,24 @@ async function main() {
   assert.equal(r.json.booking.jobber.confirmed, true);
   console.log('ok  Jobber booking (mocked) and owner YES confirms it');
 
+  // ---- two-way AI texting: customers get a reply; emergencies alert the owner first; STOP is left to Twilio
+  r = await req('PUT', `/api/agents/${agent.id}`, { emergencyTransfer: true });
+  assert.equal(r.status, 200, r.text);
+  r = await req('POST', `/twilio/sms/${agent.id}`, { From: '+15553334444', To: '+15550002222', Body: 'Hi, my basement is flooding, a pipe burst!' }, { form: true });
+  assert.equal(r.status, 200);
+  const aiReply = await until(async () => {
+    const x = await req('GET', '/api/messages');
+    return (x.json.messages || []).find((m) => m.kind === 'ai_reply' && m.to === '+15553334444') || null;
+  });
+  assert.match(aiReply.body, /alerted/);
+  r = await req('GET', '/api/messages');
+  assert.ok(r.json.messages.some((m) => m.kind === 'text_emergency' && m.to === '+14155550123' && /URGENT/.test(m.body)), 'owner gets the emergency text');
+  r = await req('POST', `/twilio/sms/${agent.id}`, { From: '+15553335555', To: '+15550002222', Body: 'STOP' }, { form: true });
+  await new Promise((ok) => setTimeout(ok, 400));
+  r = await req('GET', '/api/messages');
+  assert.ok(!r.json.messages.some((m) => m.kind === 'ai_reply' && m.to === '+15553335555'), 'no AI reply to STOP');
+  console.log('ok  two-way AI texting (reply, emergency alert to owner, STOP ignored)');
+
   const ownerCookie = cookie;
   cookie = '';
   r = await req('POST', '/api/auth/signup', { email: `agency-${RUN}@example.com`, password: 'password123', name: 'Northstar', accountType: 'agency' });

@@ -44,6 +44,7 @@ const DEFAULTS = {
   blockedNumbers: '', // never answered (spam / robocalls / people the shop has blocked)
   blockAnonymous: false, // reject calls with no caller ID
   avgJobValue: 0, // dollars; used for the "booked revenue" estimate on the dashboard
+  aiTexting: true, // customers who text the shop number get AI replies (needs the shop's own OpenAI key)
 };
 
 // "+1 (415) 555-0123, +14155550124" -> ['+14155550123', '+14155550124'] (invalid entries dropped)

@@ -348,7 +348,7 @@ function registerPublic(app, { wrap, baseUrl }) {
     const platform = await accounts.withPlatformKeys(owner);
     const url = baseUrl(req) + req.originalUrl;
     if (!tw.validRequest(platform, req, url)) return res.status(403).send('<Response></Response>');
-    await receptionist.handleInboundSms({ user: owner, agent, from: str(req.body.From), body: str(req.body.Body) });
+    await receptionist.handleInboundSms({ user: owner, agent, from: str(req.body.From), to: str(req.body.To), body: str(req.body.Body) });
     res.send('<Response></Response>');
   }));
 }

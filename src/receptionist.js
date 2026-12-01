@@ -86,11 +86,21 @@ async function confirmBooking(booking, { user, agent }) {
   return saved;
 }
 
-async function handleInboundSms({ user, agent, from, body }) {
-  await sms.record(user, { direction: 'inbound', from, to: agent?.data?.phoneNumber || '', body: clip(str(body), 640), kind: 'inbound', status: 'received' });
-  if (!sms.isYes(body)) return { confirmed: false, reason: 'not_yes' };
+async function handleInboundSms({ user, agent, from, to, body }) {
+  await sms.record(user, { direction: 'inbound', from, to: agent?.data?.phoneNumber || to || '', body: clip(str(body), 640), kind: 'inbound', status: 'received' });
   const owner = agent?.data?.emergencyCell || user.data?.onboarding?.emergencyCell || '';
-  if (!sms.samePhone(from, owner)) return { confirmed: false, reason: 'not_owner' };
+  // Anyone but the owner is a customer: the receptionist answers them by text.
+  if (!sms.samePhone(from, owner)) {
+    // Answered in the background: the model can take longer than Twilio waits for the webhook.
+    const ai = agent
+      ? require('./texting')
+          .handleCustomerText({ owner: user, agent, from, to, body })
+          .then((r) => { if (process.env.TEXT_LOG === '1') console.log('[texting]', from, JSON.stringify(r)); return r; })
+          .catch((err) => ({ replied: false, reason: 'error', error: err.message }))
+      : Promise.resolve({ replied: false, reason: 'no_agent' });
+    return { confirmed: false, reason: 'customer', ai };
+  }
+  if (!sms.isYes(body)) return { confirmed: false, reason: 'not_yes' };
   const pending = await store.latestPendingBooking(user.id);
   if (!pending) return { confirmed: false, reason: 'nothing_pending' };
   const booking = await confirmBooking(pending, { user, agent });
