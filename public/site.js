@@ -95,6 +95,7 @@
     async function play(i) {
       var my = ++run, S = SCENES[i];
       scene = i; clearTimeout(timer);
+      hint();
       tabs.forEach(function (b, k) { b.setAttribute('aria-selected', k === i ? 'true' : 'false'); });
       $('lsDate').textContent = S.date; $('lsTime').textContent = S.time; $('lsBarTime').textContent = S.time;
       list.innerHTML = '';
@@ -113,9 +114,87 @@
       if (auto && my === run) play((i + 1) % SCENES.length);
     }
 
-    tabs.forEach(function (b) { b.addEventListener('click', function () { auto = false; play(+b.dataset.s); }); });
+    // ---- Live demo: a real call with the scenario's receptionist, shown as notifications on the phone.
+    var LIVE = [
+      { s: 'routine', hint: 'Talk to the receptionist yourself. Say something like “my water heater is leaking, can someone come Tuesday?”' },
+      { s: 'emergency', hint: 'It’s 2 a.m. and the shop is closed. Try “my basement is flooding, a pipe just burst!”' },
+      { s: 'spanish', hint: 'Talk to it in Spanish. Try “Hola, mi calefacción no funciona.”' }
+    ];
+    var liveBox = $('liveTry'), liveBtn = $('liveBtn'), liveLabel = $('liveLabel'), liveHint = $('liveHint');
+    var call = null, connecting = false, lines = {};
+    var canCall = !!(window.startTestCall && navigator.mediaDevices && window.AudioWorkletNode && window.WebSocket);
+    if (!canCall && liveBox) liveBox.hidden = true;
+
+    function hint() { if (liveHint && !call) liveHint.textContent = LIVE[scene].hint; }
+    function push(n, cls) {
+      var el = notification(n);
+      if (cls) el.classList.add(cls);
+      list.insertBefore(el, list.firstChild);
+      requestAnimationFrame(function () { requestAnimationFrame(function () { el.classList.add('in'); }); });
+      if (reduce) el.classList.add('in');
+      while (list.children.length > 6) list.removeChild(list.lastChild);
+      return el;
+    }
+    function setText(el, text) { var p = el.querySelector('p'); if (p) p.textContent = text; }
+    function clock() {
+      var d = new Date(), h = d.getHours() % 12 || 12, m = ('0' + d.getMinutes()).slice(-2);
+      return { date: d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }), time: h + ':' + m };
+    }
+    function liveUi(on) {
+      liveBox.classList.toggle('on', on);
+      liveLabel.textContent = on ? 'Hang up' : 'Try it live';
+      if (!on) hint();
+    }
+
+    async function goLive() {
+      if (call) { call.hangup(); return; }
+      if (connecting) return;
+      connecting = true;
+      run++; auto = false; clearTimeout(timer);
+      var i = scene, c = i === 1 ? { date: 'Saturday, December 5', time: '2:14' } : clock();
+      $('lsDate').textContent = c.date; $('lsTime').textContent = c.time; $('lsBarTime').textContent = c.time;
+      list.innerHTML = ''; lines = {};
+      var st = push({ icon: '📞', color: '#dc790a', name: 'Rivera Plumbing', when: 'now', text: 'Checking the line…' });
+      try {
+        var r = await fetch('/api/demo', { cache: 'no-store' }).then(function (x) { return x.json(); });
+        if (!r.available) {
+          setText(st, { budget: 'The live demo has been used up for now. Sign up to try it with your own shop.', busy: 'Both demo lines are busy. Try again in a minute.' }[r.reason] || 'The live demo is not available right now.');
+          connecting = false; return;
+        }
+        setText(st, 'Allow the microphone to start the call. Calls end after ' + (r.maxMinutes || 3) + ' minutes.');
+        call = await window.startTestCall(null, {
+          onStatus: function (t) { setText(st, /Live/.test(t) ? 'Connected. Start talking.' : t); },
+          onTranscript: function (role, text, index) {
+            var el = lines[index];
+            if (!el) {
+              el = lines[index] = role === 'caller'
+                ? push({ icon: '🗣️', color: '#4b5563', name: 'You', when: 'now', text: text }, 'live-line')
+                : push({ icon: '📞', color: '#dc790a', name: 'Alex · receptionist', when: 'now', text: text }, 'live-line');
+            } else setText(el, text);
+          },
+          onTool: function (name, a) {
+            if (name === 'book_job') push({ icon: '🗓️', color: '#12a150', name: 'New job booked', when: 'now', text: (a.window || 'Visit booked') + (a.problem ? ' · ' + a.problem : '') + '. Reply YES to confirm.' });
+          },
+          onEnd: function (reason) {
+            reason = String(reason || '');
+            if (/transferred/.test(reason)) push({ icon: '🚨', color: '#e5383b', name: 'Transferring to you', when: 'now', text: 'Emergency. On a real line your cell rings now, at any hour.' });
+            else if (/^error/.test(reason)) setText(st, reason.replace(/^error:\s*/, ''));
+            else push({ icon: '✅', color: '#151b2a', name: 'Call ended', when: 'now', text: 'On a real line the transcript and summary land in your dashboard.' });
+            call = null; liveUi(false);
+          }
+        }, { demo: LIVE[i].s, hd: true });
+        liveUi(true);
+      } catch (e) {
+        setText(st, e && e.name === 'NotAllowedError' ? 'Microphone access was blocked. Allow it and try again.' : 'Could not start the call. Please try again.');
+        call = null; liveUi(false);
+      }
+      connecting = false;
+    }
+    if (liveBtn && canCall) liveBtn.addEventListener('click', goLive);
+
+    tabs.forEach(function (b) { b.addEventListener('click', function () { if (call) return; auto = false; play(+b.dataset.s); hint(); }); });
     var hear = $('playDemo');
-    if (hear) hear.addEventListener('click', function () { auto = true; play(scene); });
+    if (hear) hear.addEventListener('click', function () { if (call || connecting) return; auto = true; play(scene); });
 
     // /?call=es#demo (from the announcement bar) starts on the Spanish scenario
     var first = { es: 2, emergency: 1 }[new URLSearchParams(location.search).get('call')] || 0;

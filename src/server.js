@@ -22,6 +22,7 @@ const brand = require('./brand');
 const onboarding = require('./onboarding');
 const sms = require('./sms');
 const product = require('./product-routes');
+const demo = require('./demo');
 const { uid, str, clip, validEmail } = require('./util');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
@@ -143,6 +144,10 @@ app.use((req, res, next) => {
   res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.set('X-Frame-Options', 'DENY');
   next();
+});
+
+app.get('/api/demo', (req, res) => {
+  res.set('Cache-Control', 'no-store').json(demo.status());
 });
 
 app.get('/api/health', (req, res) => {
@@ -693,6 +698,37 @@ const testWss = new WebSocketServer({ noServer: true, maxPayload: 1 << 20 });
 server.on('upgrade', async (req, socket, head) => {
   const { pathname, searchParams } = new URL(req.url, 'http://x');
   if (pathname === '/twilio/media') return twilioWss.handleUpgrade(req, socket, head, (ws) => onTwilioStream(ws));
+  if (pathname === '/ws/demo') {
+    // Public homepage demo: no login, fixed receptionists, spend and rate limits in demo.js.
+    const origin = req.headers.origin;
+    const host = req.headers['x-forwarded-host'] || req.headers.host;
+    let ok = false;
+    try {
+      ok = !!origin && new URL(origin).host === host;
+    } catch {}
+    const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '';
+    const gate = ok && live.canAccept().ok ? demo.admit(ip) : { available: false, reason: ok ? 'busy' : 'forbidden' };
+    let owner = null;
+    let agent = null;
+    try {
+      owner = gate.available ? await store.getUser(demo.USER_ID) : null;
+      agent = owner ? await store.getAgent(demo.agentFor(searchParams.get('s'))) : null;
+    } catch (e) {
+      console.error('[demo] lookup failed', e.message);
+    }
+    if (gate.ticket && !agent) demo.finish(gate.ticket);
+    return testWss.handleUpgrade(req, socket, head, (ws) => {
+      if (!agent) {
+        ws.send(JSON.stringify({ event: 'error', message: DEMO_MESSAGES[gate.reason] || DEMO_MESSAGES.busy }));
+        return setTimeout(() => ws.close(), 300);
+      }
+      ws.on('close', () => demo.finish(gate.ticket));
+      onTestCall(ws, owner, agent, { mode: 'inbound', name: '', notes: '', number: '', hd: searchParams.get('hd') !== '0', demo: gate.ticket }).catch((e) => {
+        console.error('[demo] call failed', e.message);
+        ws.close();
+      });
+    });
+  }
   if (pathname === '/ws/test') {
     if (!live.canAccept().ok) {
       socket.write('HTTP/1.1 503 Service Unavailable\r\n\r\n');
@@ -790,6 +826,14 @@ function onTwilioStream(ws) {
 }
 
 // Browser test call: same bridge, the browser speaks mu-law over a small JSON protocol.
+const DEMO_MESSAGES = {
+  off: 'The live demo is switched off right now.',
+  budget: 'The live demo has been used up for now. Sign up to try it with your own shop.',
+  busy: 'Both demo lines are busy. Try again in a minute.',
+  limit: 'You have used your demo calls for this hour. Sign up to keep testing.',
+  forbidden: 'This demo only runs on our website.',
+};
+
 async function onTestCall(ws, owner, agent, sim) {
   const user = await accounts.withPlatformKeys(owner);
   const send = (m) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m));
@@ -807,6 +851,11 @@ async function onTestCall(ws, owner, agent, sim) {
   });
   if (sim.followUp) call = await calls.patchCall(call.id, { followUp: sim.followUp });
   send({ event: 'call', callId: call.id });
+  if (sim.demo) {
+    // Backstop to the receptionist's own max duration: the socket closes regardless.
+    const hard = setTimeout(() => ws.close(), (demo.MAX_MINUTES() * 60 + 20) * 1000);
+    ws.on('close', () => clearTimeout(hard));
+  }
   const bridge = live.startBridge({
     call,
     agent,
@@ -851,6 +900,7 @@ async function onTestCall(ws, owner, agent, sim) {
 
 async function main() {
   await store.init();
+  await demo.ensure().catch((e) => console.error('[demo] setup failed', e.message));
   const port = Number(process.env.PORT) || 3000;
   server.listen(port, '0.0.0.0', () => console.log(`[server] listening on :${port} (store: ${store.kind})`));
   forms.startDialer(); // places queued form follow-up calls (safe on every replica)

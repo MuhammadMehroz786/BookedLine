@@ -130,7 +130,7 @@
   /**
    * startTestCall(agentId, handlers, sim) -> { hangup() }
    * handlers: onTranscript(role, text, index), onTool(name, args), onStatus(text), onCall(id), onFormat(fmt), onEnd(reason), onLevel(0..1)
-   * sim: { mode: 'inbound'|'outbound', name, notes, number, hd: boolean }
+   * sim: { mode: 'inbound'|'outbound', name, notes, number, hd: boolean, demo?: 'routine'|'emergency'|'spanish' }
    */
   async function startTestCall(agentId, h, sim = {}) {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
@@ -139,7 +139,11 @@
 
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const q = new URLSearchParams({ agent: agentId, mode: sim.mode || 'inbound', name: sim.name || '', notes: sim.notes || '', number: sim.number || '', hd: sim.hd === false ? '0' : '1', form: sim.form || '' });
-    const ws = new WebSocket(`${proto}//${location.host}/ws/test?${q}`);
+    // Public homepage demo: no agent id, the server picks the receptionist for the scenario.
+    const url = sim.demo
+      ? `${proto}//${location.host}/ws/demo?${new URLSearchParams({ s: sim.demo, hd: sim.hd === false ? '0' : '1' })}`
+      : `${proto}//${location.host}/ws/test?${q}`;
+    const ws = new WebSocket(url);
 
     let ended = false;
     let kind = null; // 'pcm' | 'mulaw' once the server reports the negotiated format
