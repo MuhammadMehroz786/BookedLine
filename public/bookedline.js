@@ -105,11 +105,13 @@ async function mountSwitcher(me) {
 async function renderHome() {
     const me = S.me;
     if (me.user.role === 'agency_admin' && !me.actingAsShop) return V.go('clients');
-    const [calls, bookings, ob, messages] = await Promise.all([
+    const days = [7, 30, 90].includes(S.resultsDays) ? S.resultsDays : 30;
+    const [calls, bookings, ob, messages, res] = await Promise.all([
       api('/calls'),
       api('/bookings'),
       api('/onboarding'),
       api('/messages'),
+      api('/results?days=' + days),
     ]);
     const list = calls.calls || [];
     const jobs = bookings.bookings || [];
@@ -129,6 +131,7 @@ async function renderHome() {
           <div class="card stat"><div class="muted small">Emergencies transferred</div><div class="n">${emergencies}</div></div>
           <div class="card stat"><div class="muted small">Missed-call texts</div><div class="n">${missed}</div></div>
         </div>
+        ${resultsCard(res)}
         <div class="card" style="margin-bottom:12px">
           <div class="card-head"><div><h2>Last 7 days</h2><p>Calls by day.</p></div></div>
           <div class="card-body">${weekChart(list)}</div>
@@ -141,6 +144,34 @@ async function renderHome() {
         </div>
       </div>`;
     main.querySelectorAll('[data-href]').forEach((row) => { row.onclick = () => { location.hash = row.dataset.href.slice(1); }; });
+    main.querySelectorAll('[data-days]').forEach((b) => { b.onclick = () => { S.resultsDays = Number(b.dataset.days); renderHome(); }; });
+  }
+
+  const OUTCOME_LABEL = { appointment: 'Booked', resolved: 'Answered', message_taken: 'Message taken', transferred: 'Transferred', follow_up_needed: 'Needs follow-up', not_interested: 'Not interested', voicemail: 'Voicemail', no_conversation: 'No conversation', other: 'Other' };
+  const pct = (x) => (x == null ? '\u2014' : Math.round(x * 100) + '%');
+  const money = (x) => (x == null ? '\u2014' : '$' + Math.round(x).toLocaleString());
+
+  // What the receptionist did for the business: the numbers an owner (or the agency) cares about.
+  function resultsCard(r) {
+    const tile = (label, value, sub) => `<div class="res-tile"><div class="muted small">${label}</div><div class="n">${value}</div>${sub ? `<div class="muted tiny">${sub}</div>` : ''}</div>`;
+    const outs = Object.entries(r.outcomes || {}).sort((a, b) => b[1] - a[1]);
+    const total = outs.reduce((s, [, n]) => s + n, 0);
+    return `<div class="card" style="margin-bottom:12px">
+      <div class="card-head"><div><h2>Results</h2><p>What your receptionist did for the business.</p></div>
+        <div class="seg">${[7, 30, 90].map((d) => `<button type="button" class="btn sm ${r.days === d ? 'primary' : 'ghost'}" data-days="${d}">${d} days</button>`).join('')}</div></div>
+      <div class="card-body">
+        <div class="res-grid">
+          ${tile('Booked revenue (est.)', money(r.bookedRevenue), r.avgJobValue ? `${r.booked} jobs \u00d7 ${money(r.avgJobValue)}` : 'Set an average job value on the Call tab')}
+          ${tile('Booking rate', pct(r.bookingRate), `${r.booked} booked of ${r.answered} answered`)}
+          ${tile('After-hours calls caught', r.afterHours, 'Nights and weekends')}
+          ${tile('Emergencies sent to you', r.emergencies, r.transferMissed ? `<span style="color:var(--bad)">${r.transferMissed} not picked up</span>` : 'All connected')}
+          ${tile('Answer rate', pct(r.answerRate), r.missedCalls ? `${r.missedCalls} missed, ${r.textBacks} texted back` : 'No missed calls')}
+          ${tile('Spam blocked', r.spamBlocked, 'Never reached you')}
+          ${tile('Spanish callers', r.spanish, 'Answered in Spanish')}
+          ${tile('Avg. call', r.avgDurationSec ? Math.floor(r.avgDurationSec / 60) + ':' + String(r.avgDurationSec % 60).padStart(2, '0') : '\u2014', 'minutes')}
+        </div>
+        ${total ? `<div class="res-bars">${outs.map(([k, n]) => `<div class="res-bar"><span>${esc(OUTCOME_LABEL[k] || k)}</span><div class="track"><i style="width:${((n / total) * 100).toFixed(1)}%"></i></div><b>${n}</b></div>`).join('')}</div>` : ''}
+      </div></div>`;
   }
 
   async function renderSetup() {
@@ -260,9 +291,9 @@ async function renderHome() {
 
   async function renderMessages() {
     const { messages } = await api('/messages');
-    const label = { missed_call: 'Missed-call text', job_summary: 'Job summary', confirm: 'Confirmation', inbound: 'Reply' };
+    const label = { missed_call: 'Missed-call text', job_summary: 'Job summary', confirm: 'Confirmation', inbound: 'Incoming text', ai_reply: 'Receptionist reply', text_emergency: 'Emergency alert to you', missed_transfer: 'Missed transfer alert' };
     main.innerHTML = `
-      <div class="page-head"><div><h1>Texts</h1><p>Missed-call texts, job summaries to the owner, and YES replies.</p></div></div>
+      <div class="page-head"><div><h1>Texts</h1><p>Customer texts and the receptionist\u2019s replies, missed-call texts, job summaries and alerts to you.</p></div></div>
       <div class="page"><div class="card">${messages.length ? `<div class="table-wrap"><table><thead><tr><th>When</th><th>Kind</th><th>To</th><th>Message</th><th>Status</th></tr></thead><tbody>
         ${messages.map((m) => `<tr><td>${esc(when(m.at || m.created_at))}</td><td>${esc(label[m.kind] || m.kind || '')}</td><td>${esc(m.to || m.from || '')}</td><td class="wrap">${esc(m.body || '')}</td><td>${esc(m.status || '')}</td></tr>`).join('')}
       </tbody></table></div>` : '<div class="empty">No texts yet.</div>'}</div></div>`;
@@ -283,8 +314,8 @@ async function renderHome() {
           </div>
           <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn primary" type="submit">Create shop</button></div>
         </form>
-        <div class="card">${shops.length ? `<div class="table-wrap"><table><thead><tr><th>Shop</th><th>Trade</th><th>Calls</th><th>Setup</th><th></th></tr></thead><tbody>
-          ${shops.map((s) => `<tr><td>${esc(s.name)}<div class="muted tiny">${esc(s.email)}</div></td><td>${esc(s.trade || '')}</td><td>${s.calls}</td><td>${s.onboardingComplete ? 'Ready' : 'Needs setup'}</td><td><button class="btn sm" data-open="${s.id}" type="button">Open</button></td></tr>`).join('')}
+        <div class="card">${shops.length ? `<div class="table-wrap"><table><thead><tr><th>Shop</th><th>Trade</th><th>Calls</th><th>Booked (30d)</th><th>Booking rate</th><th>Revenue (est.)</th><th>Setup</th><th></th></tr></thead><tbody>
+          ${shops.map((s) => `<tr><td>${esc(s.name)}<div class="muted tiny">${esc(s.email)}</div></td><td>${esc(s.trade || '')}</td><td>${s.calls}</td><td>${s.results30?.booked ?? 0}</td><td>${pct(s.results30?.bookingRate)}</td><td>${money(s.results30?.bookedRevenue)}</td><td>${s.onboardingComplete ? 'Ready' : 'Needs setup'}</td><td><button class="btn sm" data-open="${s.id}" type="button">Open</button></td></tr>`).join('')}
         </tbody></table></div>` : '<div class="empty">No client shops yet.</div>'}</div>
       </div>`;
     $('#newShop').onsubmit = async (e) => {

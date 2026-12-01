@@ -72,8 +72,8 @@ function sayTwiml(text) {
   return `<?xml version="1.0" encoding="UTF-8"?><Response><Say>${xmlEscape(text)}</Say><Hangup/></Response>`;
 }
 
-async function placeCall(user, { from, to, twiml, statusCallback, timeLimitSec }) {
-  const call = await client(user).calls.create({
+async function placeCall(user, { from, to, twiml, statusCallback, timeLimitSec, amdCallback }) {
+  const opts = {
     from,
     to,
     twiml,
@@ -81,8 +81,32 @@ async function placeCall(user, { from, to, twiml, statusCallback, timeLimitSec }
     statusCallbackMethod: 'POST',
     statusCallbackEvent: ['initiated', 'ringing', 'answered', 'completed'],
     timeLimit: timeLimitSec,
-  });
+  };
+  // Voicemail detection runs alongside the call; the result arrives at amdCallback while the agent talks.
+  if (amdCallback) Object.assign(opts, { machineDetection: 'DetectMessageEnd', asyncAmd: 'true', asyncAmdStatusCallback: amdCallback, asyncAmdStatusCallbackMethod: 'POST' });
+  const call = await client(user).calls.create(opts);
   return call.sid;
+}
+
+// Dual-channel recording of a call already in progress (caller and agent on separate channels).
+async function startRecording(user, callSid, statusCallback) {
+  const rec = await client(user).calls(callSid).recordings.create({
+    recordingChannels: 'dual',
+    recordingStatusCallback: statusCallback,
+    recordingStatusCallbackEvent: ['completed'],
+    recordingStatusCallbackMethod: 'POST',
+  });
+  return rec.sid;
+}
+
+// Streams a recording's MP3 (Twilio keeps it behind the account's credentials).
+async function fetchRecording(user, recordingSid) {
+  const c = creds(user);
+  if (!c || !/^RE[0-9a-f]{32}$/i.test(recordingSid)) throw new Error('Recording not available');
+  const auth = Buffer.from(`${c.accountSid}:${c.authToken}`).toString('base64');
+  const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${c.accountSid}/Recordings/${recordingSid}.mp3`, { headers: { authorization: `Basic ${auth}` } });
+  if (!r.ok) throw new Error(`Twilio returned ${r.status}`);
+  return r;
 }
 
 async function sendSms(user, { from, to, body }) {
@@ -100,11 +124,18 @@ async function hangup(user, callSid) {
   await client(user).calls(callSid).update({ status: 'completed' });
 }
 
-async function transfer(user, callSid, number, callerId) {
-  const dial = callerId ? `<Dial callerId="${xmlEscape(callerId)}">` : '<Dial>';
+// Dial one transfer target. whisperUrl is played to the person answering before they are connected
+// (who is calling and why); actionUrl decides what happens if they don't pick up (next backup number).
+function dialTwiml(number, { callerId, whisperUrl, actionUrl, intro = 'Connecting you now.' } = {}) {
+  const attrs = [callerId ? `callerId="${xmlEscape(callerId)}"` : '', actionUrl ? `action="${xmlEscape(actionUrl)}" timeout="20"` : ''].filter(Boolean).join(' ');
+  const num = whisperUrl ? `<Number url="${xmlEscape(whisperUrl)}">${xmlEscape(number)}</Number>` : xmlEscape(number);
+  return `<?xml version="1.0" encoding="UTF-8"?><Response>${intro ? `<Say>${xmlEscape(intro)}</Say>` : ''}<Dial${attrs ? ' ' + attrs : ''}>${num}</Dial></Response>`;
+}
+
+async function transfer(user, callSid, number, callerId, opts = {}) {
   await client(user)
     .calls(callSid)
-    .update({ twiml: `<?xml version="1.0" encoding="UTF-8"?><Response><Say>Connecting you now.</Say>${dial}${xmlEscape(number)}</Dial></Response>` });
+    .update({ twiml: dialTwiml(number, { callerId, ...opts }) });
 }
 
 // Verify X-Twilio-Signature against the user's auth token and the public URL Twilio called.
@@ -116,4 +147,4 @@ function validRequest(user, req, publicUrl) {
   return twilio.validateRequest(c.authToken, sig, publicUrl, req.body || {});
 }
 
-module.exports = { creds, client, verify, listNumbers, attachNumber, detachNumber, streamTwiml, sayTwiml, placeCall, sendSms, hangup, transfer, validRequest };
+module.exports = { creds, client, verify, listNumbers, attachNumber, detachNumber, streamTwiml, sayTwiml, placeCall, startRecording, fetchRecording, sendSms, hangup, transfer, dialTwiml, xmlEscape, validRequest };

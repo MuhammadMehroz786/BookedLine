@@ -2,6 +2,7 @@
 // BookedLine routes: onboarding, agency shops, branding, platform keys,
 // Jobber OAuth, bookings, texts and the billing placeholder.
 
+const results = require('./results');
 const store = require('./store');
 const S = require('./secrets');
 const tw = require('./twilio');
@@ -130,7 +131,9 @@ function register(api, { wrap, httpError, baseUrl, rateLimited }) {
     const out = [];
     for (const s of shops) {
       const calls = await store.listCalls(s.id, { limit: 200 });
+      const r = await results.forUser(s.id, { days: 30 });
       out.push({
+        results30: { answered: r.answered, booked: r.booked, bookingRate: r.bookingRate, bookedRevenue: r.bookedRevenue, emergencies: r.emergencies, spamBlocked: r.spamBlocked },
         id: s.id,
         email: s.email,
         name: s.data?.name || '',
@@ -321,6 +324,11 @@ function register(api, { wrap, httpError, baseUrl, rateLimited }) {
     res.json({ booking: bookingView(booking, { full: true }) });
   }));
 
+  api.get('/results', wrap(async (req, res) => {
+    const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+    res.json(await results.forUser(req.user.id, { days }));
+  }));
+
   api.get('/messages', wrap(async (req, res) => {
     const list = await store.listMessages(req.user.id, { limit: 100 });
     res.json({ messages: list.map(messageView) });
@@ -340,7 +348,7 @@ function registerPublic(app, { wrap, baseUrl }) {
     const platform = await accounts.withPlatformKeys(owner);
     const url = baseUrl(req) + req.originalUrl;
     if (!tw.validRequest(platform, req, url)) return res.status(403).send('<Response></Response>');
-    await receptionist.handleInboundSms({ user: owner, agent, from: str(req.body.From), body: str(req.body.Body) });
+    await receptionist.handleInboundSms({ user: owner, agent, from: str(req.body.From), to: str(req.body.To), body: str(req.body.Body) });
     res.send('<Response></Response>');
   }));
 }
