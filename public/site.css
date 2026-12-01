@@ -171,6 +171,14 @@ body.site {
 .ls-icons svg { height: 10px; width: auto; fill: currentColor; }
 .ls-date { margin-top: 30px; font: 500 14px/1 var(--body); opacity: .85; }
 .ls-time { font: 700 68px/1 var(--display); letter-spacing: -.03em; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.live-try { margin-top: 20px; display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 340px; text-align: center; }
+.live-try p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); min-height: 38px; }
+.live-try .b { gap: 8px; }
+.live-try .b svg { width: 16px; height: 16px; }
+.live-try.on .b { background: #e5383b; }
+.live-try.on .b:hover { background: #c92f32; }
+.live-try[hidden] { display: none; }
+.al-item.live-line .al-body p { color: rgba(255,255,255,.85); }
 .al { width: 100%; margin-top: 18px; display: flex; flex-direction: column; }
 .al-item { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .45s cubic-bezier(.2,.8,.2,1); }
 .al-item > .al-card { min-height: 0; overflow: hidden; }
