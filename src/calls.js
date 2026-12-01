@@ -115,7 +115,10 @@ async function finalize(callId) {
     if (!agent) return;
     let analysis;
     const owner = await store.getUser(agent.user_id);
-    const apiKey = decrypt(owner?.data?.openaiKeyEnc) || process.env.OPENAI_API_KEY;
+    const platform = owner && (await require('./accounts').withPlatformKeys(owner));
+    let apiKey = decrypt(platform?.data?.openaiKeyEnc) || process.env.OPENAI_API_KEY;
+    // Test calls made on the shared trial key get their summary on it too.
+    if (!apiKey && call.data.trialKey) apiKey = require('./demo').chargeKey('summary');
     try {
       analysis = await summarize(agent, call.data, apiKey);
     } catch (err) {

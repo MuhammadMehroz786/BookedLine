@@ -314,7 +314,7 @@ function settingsView(u, agency) {
   const j = u.data?.jobber || {};
   return {
     twilio: { connected: !!tw.creds(u), accountSid: t.accountSid || '', friendlyName: t.friendlyName || '', tokenHint: t.tokenHint || '', platform: agencyTwilio && !tw.creds(u) },
-    openai: { ownKey: !!ownKey, keyHint: S.hint(ownKey), platformKey: !!process.env.OPENAI_API_KEY || agencyKey, agencyKey },
+    openai: { ownKey: !!ownKey, keyHint: S.hint(ownKey), platformKey: !!process.env.OPENAI_API_KEY || agencyKey, agencyKey, trial: demo.enabled() },
     ghl: { connected: !!ghl.creds(u), locationId: u.data?.ghl?.locationId || '', tokenHint: u.data?.ghl?.tokenHint || '' },
     jobber: { connected: !!(j.accessTokenEnc || j.refreshTokenEnc), configured: !!(process.env.JOBBER_CLIENT_ID && process.env.JOBBER_CLIENT_SECRET), accountName: j.accountName || '' },
   };
@@ -395,8 +395,8 @@ api.post('/agents/draft', wrap(async (req, res) => {
   const website = str(req.body?.website);
   if (!website) throw httpError(400, 'Enter a website');
   try {
-    const apiKey = live.openaiKeyFor(req.user);
-    if (!apiKey && !llm.isMock()) throw httpError(400, 'Add your OpenAI API key under Credentials first');
+    const apiKey = live.openaiKeyFor(await accounts.withPlatformKeys(req.user)) || (llm.isMock() ? '' : demo.chargeKey('draft'));
+    if (!apiKey && !llm.isMock()) throw httpError(400, 'The free trial is used up. Add your OpenAI API key under Credentials first');
     res.json(await agents.draftFromWebsite({ website, role: str(req.body?.role), customRole: clip(str(req.body?.customRole), 300), goalHint: clip(str(req.body?.goal), 500), apiKey }));
   } catch (err) {
     throw httpError(err.status || 422, `Could not build from that website: ${err.message}`);
@@ -764,7 +764,26 @@ server.on('upgrade', async (req, socket, head) => {
         sim.name = contact.name;
         sim.followUp = forms.followUpScript(forms.normalize(formRow.data), { contact, data: latest?.data || null });
       }
-      return testWss.handleUpgrade(req, socket, head, (ws) => onTestCall(ws, user, agent, sim));
+      // No OpenAI key of their own (or their agency's): use the shared trial key, within its limits.
+      let trial = null;
+      if (!live.openaiKeyFor(await accounts.withPlatformKeys(user))) {
+        const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '';
+        trial = demo.admit(ip, user.id);
+      }
+      return testWss.handleUpgrade(req, socket, head, (ws) => {
+        if (trial && !trial.available) {
+          ws.send(JSON.stringify({ event: 'error', message: demo.MESSAGES[trial.reason] || demo.MESSAGES.busy }));
+          return setTimeout(() => ws.close(), 300);
+        }
+        if (trial) {
+          ws.on('close', () => demo.finish(trial.ticket));
+          sim.demo = trial.ticket;
+        }
+        onTestCall(ws, user, agent, sim).catch((e) => {
+          console.error('[test] call failed', e.message);
+          ws.close();
+        });
+      });
     } catch {
       socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
       return socket.destroy();
@@ -829,13 +848,16 @@ function onTwilioStream(ws) {
 const DEMO_MESSAGES = {
   off: 'The live demo is switched off right now.',
   budget: 'The live demo has been used up for now. Sign up to try it with your own shop.',
-  busy: 'Both demo lines are busy. Try again in a minute.',
-  limit: 'You have used your demo calls for this hour. Sign up to keep testing.',
+  busy: 'All demo lines are busy. Try again in a minute.',
+  limit: 'You have used your 3 demo calls for this hour. Sign up to keep testing.',
   forbidden: 'This demo only runs on our website.',
 };
 
 async function onTestCall(ws, owner, agent, sim) {
-  const user = await accounts.withPlatformKeys(owner);
+  let user = await accounts.withPlatformKeys(owner);
+  if (sim.demo && !live.openaiKeyFor(user)) user = { ...user, data: { ...user.data, openaiKeyEnc: S.encrypt(demo.KEY()) } };
+  // Calls on the shared key are capped at the demo length.
+  if (sim.demo) agent = { ...agent, data: { ...agent.data, maxMinutes: Math.min(Number(agent.data.maxMinutes) || 10, demo.MAX_MINUTES()) } };
   const send = (m) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m));
   // Simulated phone call in the browser: same bridge, prompts and tools as a real Twilio call.
   const own = agent.data.phoneNumber || '+15550100000';
@@ -850,6 +872,7 @@ async function onTestCall(ws, owner, agent, sim) {
     contact: sim.mode === 'outbound' ? { name: sim.name, notes: sim.followUp ? `Filled in the "${sim.followUp.formName}" form.` : sim.notes } : null,
   });
   if (sim.followUp) call = await calls.patchCall(call.id, { followUp: sim.followUp });
+  if (sim.demo) call = await calls.patchCall(call.id, { trialKey: true });
   send({ event: 'call', callId: call.id });
   if (sim.demo) {
     // Backstop to the receptionist's own max duration: the socket closes regardless.

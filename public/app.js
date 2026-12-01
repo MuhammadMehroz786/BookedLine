@@ -211,7 +211,7 @@
     const hasAgent = S.agents.length > 0;
     const hasNumber = S.agents.some((a) => a.phoneNumber);
     const steps = [
-      [st.openai.ownKey || st.openai.platformKey, 'OpenAI access', st.openai.ownKey ? `Your key ${st.openai.keyHint}` : st.openai.platformKey ? 'Platform key active' : 'Add your API key', '#settings'],
+      [st.openai.ownKey || st.openai.platformKey || st.openai.trial, 'OpenAI access', st.openai.ownKey ? `Your key ${st.openai.keyHint}` : st.openai.platformKey ? 'Platform key active' : st.openai.trial ? 'Free trial: 3 test calls an hour' : 'Add your API key', '#settings'],
       [hasAgent, 'Create an agent', 'From your website or scratch', null],
       [S.agents.some((x) => x.tested), 'Test in the browser', 'Simulated call, no Twilio needed', null],
       [st.twilio.connected && hasNumber, 'Go live on a number', st.twilio.connected ? 'Attach a Twilio number' : 'Connect Twilio when ready', st.twilio.connected ? null : '#settings'],
@@ -990,10 +990,10 @@
         </div>
         <div class="card">
           <div class="card-head"><div><h2>OpenAI</h2><p>Needs access to ${esc(S.me.models.live)} and ${esc(S.me.models.delegate)}.</p></div>
-            ${st.openai.ownKey ? `<span class="pill ok"><span class="d"></span>Your key · ${esc(st.openai.keyHint)}</span>` : st.openai.platformKey ? '<span class="pill accent"><span class="d"></span>Platform key</span>' : '<span class="pill warn"><span class="d"></span>Required</span>'}</div>
+            ${st.openai.ownKey ? `<span class="pill ok"><span class="d"></span>Your key · ${esc(st.openai.keyHint)}</span>` : st.openai.platformKey ? '<span class="pill accent"><span class="d"></span>Platform key</span>' : st.openai.trial ? '<span class="pill accent"><span class="d"></span>Free trial</span>' : '<span class="pill warn"><span class="d"></span>Required</span>'}</div>
           <form class="card-body" id="oaForm">
             <div class="field"><label>API key ${st.openai.platformKey ? '<span class="muted">(optional)</span>' : ''}</label><input type="password" id="oaKey" class="mono" placeholder="${st.openai.ownKey ? esc(st.openai.keyHint) + ' (saved)' : 'sk-…'}" autocomplete="off"></div>
-            <div class="hint">${st.openai.platformKey ? 'Calls use the platform key unless you add your own. Your key is billed to your OpenAI account.' : 'Used for your calls, website imports and call summaries, billed to your OpenAI account. Create one at platform.openai.com/api-keys.'}</div>
+            <div class="hint">${st.openai.platformKey ? 'Calls use the platform key unless you add your own. Your key is billed to your OpenAI account.' : st.openai.trial ? 'Until you add a key, you get free browser test calls (3 an hour, up to 3 minutes each), website imports and call summaries on us. Real phone calls need your own key.' : 'Used for your calls, website imports and call summaries, billed to your OpenAI account. Create one at platform.openai.com/api-keys.'}</div>
             <div class="row" style="margin-top:16px;justify-content:flex-end">
               ${st.openai.ownKey ? '<button type="button" class="btn ghost danger" id="oaOff">Remove key</button>' : ''}
               <button class="btn">Verify and save</button>

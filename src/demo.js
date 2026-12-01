@@ -1,6 +1,7 @@
 // Public homepage demo: anyone can talk to a fixed sample receptionist in the browser.
-// Paid for by DEMO_OPENAI_API_KEY, which is stored only on the demo account (never used as the platform
-// fallback key). Spend is estimated from call time and capped by DEMO_BUDGET_USD; once the cap is reached
+// The same key also covers signed-up accounts that have no OpenAI key of their own (browser test calls,
+// website drafts, call summaries; never real phone calls). Paid for by DEMO_OPENAI_API_KEY, which is never
+// used as the platform fallback key. Spend is estimated from call time and capped by DEMO_BUDGET_USD; once the cap is reached
 // the demo switches itself off until the counter is reset.
 const crypto = require('crypto');
 const store = require('./store');
@@ -15,12 +16,16 @@ const BUDGET = () => Number(process.env.DEMO_BUDGET_USD) || 2;
 // $0.10/min is a deliberately high estimate so the real bill stays under the cap.
 const USD_PER_MIN = () => Number(process.env.DEMO_USD_PER_MIN) || 0.1;
 const MAX_MINUTES = () => Number(process.env.DEMO_MAX_MINUTES) || 3;
-const MAX_CONCURRENT = () => Number(process.env.DEMO_MAX_CONCURRENT) || 2;
-const PER_IP_HOUR = () => Number(process.env.DEMO_CALLS_PER_IP_HOUR) || 2;
+const MAX_CONCURRENT = () => Number(process.env.DEMO_MAX_CONCURRENT) || 3;
+// Calls per hour, counted separately per visitor IP and per signed-up account.
+const PER_HOUR = () => Number(process.env.DEMO_CALLS_PER_HOUR) || 3;
+// Flat estimates for text-model work billed to the shared key.
+const DRAFT_USD = 0.05;
+const SUMMARY_USD = 0.01;
 
 let spent = 0; // USD, persisted on the demo user row
 const live = new Map(); // demo callId -> startedAt
-const ipHits = new Map(); // ip -> [timestamps]
+const hits = new Map(); // 'ip|..' or 'acct|..' -> [timestamps]
 
 function enabled() {
   return !!KEY();
@@ -38,21 +43,34 @@ function status() {
   return { available: true, maxMinutes: MAX_MINUTES() };
 }
 
-// Checks every limit and, if the call may go ahead, counts it against this IP.
-function admit(ip) {
+const HOUR = 60 * 60 * 1000;
+function recent(key, now) {
+  return (hits.get(key) || []).filter((t) => now - t < HOUR);
+}
+
+// Checks every limit and, if the call may go ahead, counts it against this IP (and account, for signed-up
+// users) and holds a line.
+function admit(ip, accountId) {
   const s = status();
   if (!s.available) return s;
   const now = Date.now();
-  const hour = 60 * 60 * 1000;
-  const arr = (ipHits.get(ip) || []).filter((t) => now - t < hour);
-  if (arr.length >= PER_IP_HOUR()) return { available: false, reason: 'limit' };
-  arr.push(now);
-  ipHits.set(ip, arr);
-  if (ipHits.size > 5000) for (const [k, v] of ipHits) if (!v.some((t) => now - t < hour)) ipHits.delete(k);
+  const keys = [`ip|${ip}`].concat(accountId ? [`acct|${accountId}`] : []);
+  if (keys.some((k) => recent(k, now).length >= PER_HOUR())) return { available: false, reason: 'limit' };
+  for (const k of keys) hits.set(k, recent(k, now).concat(now));
+  if (hits.size > 5000) for (const [k, v] of hits) if (!v.some((t) => now - t < HOUR)) hits.delete(k);
   // Hold the line (and its worst-case spend) from this moment, so simultaneous starts can't overshoot.
   const ticket = `demo_${crypto.randomBytes(6).toString('hex')}`;
   live.set(ticket, now);
   return { ...s, ticket };
+}
+
+async function save() {
+  try {
+    const u = await store.getUser(USER_ID);
+    if (u) await store.saveUser({ ...u, data: { ...u.data, demoSpentUsd: spent } });
+  } catch (e) {
+    console.error('[demo] could not save spend', e.message);
+  }
 }
 
 async function finish(ticket) {
@@ -63,13 +81,27 @@ async function finish(ticket) {
   const secs = Math.max(15, Math.ceil((Date.now() - started) / 1000));
   spent += (secs / 60) * USD_PER_MIN();
   console.log(`[demo] ${ticket} ${secs}s, est. spend $${spent.toFixed(3)} of $${BUDGET()}`);
-  try {
-    const u = await store.getUser(USER_ID);
-    if (u) await store.saveUser({ ...u, data: { ...u.data, demoSpentUsd: spent } });
-  } catch (e) {
-    console.error('[demo] could not save spend', e.message);
-  }
+  await save();
 }
+
+// Text-model work on the shared key (website draft, call summary). Returns the key, or '' when the
+// budget can't cover it.
+function chargeKey(kind) {
+  const usd = kind === 'draft' ? DRAFT_USD : SUMMARY_USD;
+  if (!enabled() || committed() + usd > BUDGET()) return '';
+  spent += usd;
+  console.log(`[demo] ${kind}, est. spend $${spent.toFixed(3)} of $${BUDGET()}`);
+  save();
+  return KEY();
+}
+
+const MESSAGES = {
+  off: 'The free trial line is switched off. Add your OpenAI API key under Credentials to keep testing.',
+  budget: 'The free trial minutes are used up. Add your OpenAI API key under Credentials to keep testing.',
+  busy: 'All trial lines are busy. Try again in a minute.',
+  limit: 'You have used your 3 free test calls for this hour. Try again later, or add your OpenAI API key under Credentials.',
+  forbidden: 'This demo only runs on our website.',
+};
 
 const SHOP = {
   businessName: 'Rivera Plumbing & Heating',
@@ -131,4 +163,4 @@ async function ensure() {
   console.log(`[demo] ready, est. spend $${spent.toFixed(3)} of $${BUDGET()}`);
 }
 
-module.exports = { USER_ID, SCENARIOS, agentFor, enabled, status, admit, finish, ensure, MAX_MINUTES };
+module.exports = { USER_ID, SCENARIOS, agentFor, enabled, status, admit, finish, chargeKey, ensure, MAX_MINUTES, MESSAGES, KEY };
