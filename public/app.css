@@ -789,3 +789,77 @@ tbody tr:hover td { background: color-mix(in srgb, var(--hover) 50%, transparent
 :root[data-theme="dark"] .btn.primary, :root[data-theme="dark"] .btn.primary:hover, :root[data-theme="dark"] .btn.primary:focus-visible { color: #1b0f02; background: var(--accent); }
 :root[data-theme="dark"] .btn.primary:hover { background: color-mix(in srgb, var(--accent) 88%, #fff); }
 .btn.primary * { color: inherit; }
+
+/* ======================================================================
+   Monochrome pass (Vercel / Geist and shadcn default style).
+   Neutral surfaces and hairlines everywhere; no tinted fills, no glows.
+   Color is only a status signal: a 6px dot in badges, a small icon in alerts.
+   Amber stays on primary buttons (and follows an agency's brand color there).
+   ====================================================================== */
+:root, :root[data-theme="dark"] { --accent-dim: var(--hover); --accent-line: var(--line-2); }
+
+/* Badges: outline, neutral text, colored dot only */
+.pill, .pill.ok, .pill.warn, .pill.bad, .pill.accent {
+  background: transparent; border: 1px solid var(--line-2); color: var(--ink-2); box-shadow: none;
+}
+a.pill:hover, a.pill.warn:hover { background: var(--hover); color: var(--ink); }
+.pill .d { background: var(--faint); }
+.pill.ok .d { background: var(--ok); }
+.pill.warn .d { background: var(--warn); }
+.pill.bad .d { background: var(--bad); }
+.pill.accent .d { background: var(--ink-2); }
+.pill.live .d { box-shadow: none; animation: mono-pulse 2s ease-in-out infinite; }
+@keyframes mono-pulse { 50% { opacity: 0.35; } }
+
+/* Alerts: neutral card, hairline, ink text, one small status icon */
+.notice, .notice.warn, .notice.bad, .notice.accent {
+  position: relative; display: block; padding: 12px 16px 12px 42px; border-radius: 10px;
+  background: var(--panel); border: 1px solid var(--line); color: var(--ink); font-size: 14px; line-height: 1.5;
+}
+.notice::before {
+  content: ""; position: absolute; left: 15px; top: 14px; width: 16px; height: 16px; background: var(--muted);
+  -webkit-mask: var(--notice-icon) center / contain no-repeat; mask: var(--notice-icon) center / contain no-repeat;
+  --notice-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 16v-4M12 8h.01'/%3E%3C/svg%3E");
+}
+.notice.warn::before {
+  background: var(--warn);
+  --notice-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3'/%3E%3Cpath d='M12 9v4M12 17h.01'/%3E%3C/svg%3E");
+}
+.notice.bad::before {
+  background: var(--bad);
+  --notice-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m15 9-6 6M9 9l6 6'/%3E%3C/svg%3E");
+}
+.notice.hidden { display: none !important; }
+
+/* Icon tiles: quiet outlined squares, ink icons */
+.avatar, .blank .ic, .theme-icon, .ic {
+  background: var(--panel-2); border: 1px solid var(--line); color: var(--ink-2); box-shadow: none;
+}
+.avatar { border-radius: 8px; }
+.blank .ic { border-radius: 10px; }
+
+/* Selected cards: a crisp 1px ink ring, no tint or glow */
+.choice button, .choice-cards button { background: var(--panel); border: 1px solid var(--line); box-shadow: none; }
+.choice button:hover, .choice-cards button:hover { border-color: var(--line-2); background: var(--panel-2); }
+.choice button.on, .choice-cards button.on { background: var(--panel); border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+/* Theme picker cards: icon, then title and description stacked */
+.theme-picker button { display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: 16px; }
+.theme-picker button strong { display: block; margin-top: 14px; font-size: 14px; font-weight: 600; }
+.theme-picker button .d { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); }
+
+/* Navigation and steps: monochrome active states */
+.nav-item.on svg { color: var(--ink); }
+.setup .s.done .num, .wiz-step.done .num { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.wiz-step.on .num { border-color: var(--ink); color: var(--ink); }
+.shop-banner { background: var(--panel); border: 1px solid var(--line); }
+.msg.agent .who { color: var(--ink); }
+.chart { color: var(--ink) !important; }
+
+/* Errors and destructive hovers without glow */
+input.invalid, input[aria-invalid="true"] { border-color: var(--bad); box-shadow: none; }
+.btn.danger:hover { background: var(--hover); color: var(--bad); }
+.notice a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-2); font-weight: 500; }
+.switch input:checked + span { background: var(--ink); }
+.switch input:checked + span::after, :root[data-theme="dark"] .switch input:checked + span::after { background: var(--bg); }
+.hint a, p a, .notice a, td a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-2); }
+.hint a:hover, p a:hover, td a:hover { text-decoration-color: var(--ink); }
