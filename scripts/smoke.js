@@ -411,6 +411,50 @@ async function main() {
   assert.match(missed.body, /burst pipe/);
   console.log('ok  missed-call text-back');
 
+  // ---- spam filter: blocked numbers and hidden caller ID are rejected and never texted
+  r = await req('PUT', `/api/agents/${agent.id}`, { blockedNumbers: '+1 (555) 999-0000', blockAnonymous: true, recordCalls: true, backupNumbers: '+14155550124, junk', avgJobValue: 350 });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.agent.blockedNumbers, '+15559990000');
+  assert.equal(r.json.agent.backupNumbers, '+14155550124');
+  r = await req('POST', `/twilio/voice/${agent.id}`, { CallSid: 'CAspam1', From: '+15559990000', To: '+15550002222' }, { form: true });
+  assert.match(r.text, /<Reject reason="busy"\/>/);
+  r = await req('POST', `/twilio/voice/${agent.id}`, { CallSid: 'CAspam2', From: 'anonymous', To: '+15550002222' }, { form: true });
+  assert.match(r.text, /<Reject/);
+  r = await req('POST', `/twilio/status/${agent.id}`, { CallSid: 'CAspam1', CallStatus: 'busy' }, { form: true });
+  assert.equal(r.status, 204);
+  await new Promise((ok) => setTimeout(ok, 300));
+  r = await req('GET', '/api/messages');
+  assert.ok(!(r.json.messages || []).some((m) => m.to === '+15559990000'), 'blocked caller must not get a text');
+  r = await req('GET', '/api/calls');
+  const spamRow = r.json.calls.find((c) => c.callSid === 'CAspam1');
+  assert.equal(spamRow.status, 'blocked');
+  assert.equal(spamRow.spam, true);
+  // Block from a call row
+  r = await req('POST', `/twilio/voice/${agent.id}`, { CallSid: 'CArobo', From: '+15558887777', To: '+15550002222' }, { form: true });
+  assert.match(r.text, /<Stream/);
+  const roboRow = (await req('GET', '/api/calls')).json.calls.find((c) => c.callSid === 'CArobo');
+  r = await req('POST', `/api/calls/${roboRow.id}/block`, {});
+  assert.equal(r.json.blocked, '+15558887777');
+  r = await req('POST', `/twilio/voice/${agent.id}`, { CallSid: 'CArobo2', From: '+15558887777', To: '+15550002222' }, { form: true });
+  assert.match(r.text, /<Reject/);
+  console.log('ok  spam filter (block list, hidden numbers, block from a call, no texts)');
+
+  // ---- recording callback, warm-transfer whisper and backup-number chain, voicemail detection
+  r = await req('POST', `/twilio/recording/${agent.id}`, { CallSid: 'CArobo', RecordingSid: 'RE' + 'a'.repeat(32), RecordingStatus: 'completed', RecordingDuration: '42' }, { form: true });
+  assert.equal(r.status, 204);
+  r = await req('GET', `/api/calls/${roboRow.id}`);
+  assert.equal(r.json.call.hasRecording, true);
+  assert.equal(r.json.call.recordingDurationSec, 42);
+  r = await req('POST', `/twilio/dial/${agent.id}?call=${roboRow.id}&i=1`, { DialCallStatus: 'no-answer' }, { form: true });
+  assert.match(r.text, /<Hangup\/>/); // no transfer queue saved for this call: nothing to retry
+  assert.match(r.text, /nobody could pick up/);
+  r = await req('POST', `/twilio/whisper/${agent.id}?call=${roboRow.id}`, {}, { form: true });
+  assert.match(r.text, /<Say>Call for Acme Dental/);
+  r = await req('GET', `/api/agents/${agent.id}`);
+  assert.match(r.json.preview.opening, /This call may be recorded\./);
+  r = await req('PUT', `/api/agents/${agent.id}`, { recordCalls: false, blockAnonymous: false });
+  console.log('ok  recording callback, recording notice, transfer whisper and no-answer fallback');
+
   r = await req('PUT', `/api/agents/${agent.id}`, { emergencyCell: '+14155550123', bookJobs: true });
   assert.equal(r.status, 200, r.text);
   r = await req('POST', '/api/bookings', {

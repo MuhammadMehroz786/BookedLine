@@ -120,9 +120,14 @@ function callView(row, { full = false } = {}) {
     emergency: !!d.emergency,
     language: d.language || null,
     live: live.isLive(d),
+    spam: !!(d.spam || d.blocked),
+    blocked: d.blocked || null,
+    voicemail: !!d.voicemail,
+    hasRecording: !!d.recordingSid,
+    transferMissed: !!d.transferMissed,
     created_at: row.created_at,
   };
-  if (full) Object.assign(v, { transcript: d.transcript || [], captured: d.captured || {}, analysis: d.analysis || null, webhook: d.webhook || null, lastError: d.lastError || null, transferredTo: d.transferredTo || null, emergency: !!d.emergency, emergencyMatch: d.emergencyMatch || null, language: d.language || null, model: d.model, voice: d.voice });
+  if (full) Object.assign(v, { transcript: d.transcript || [], captured: d.captured || {}, analysis: d.analysis || null, webhook: d.webhook || null, lastError: d.lastError || null, transferredTo: d.transferredTo || null, transferWhisper: d.transferWhisper || '', recordingDurationSec: d.recordingDurationSec || null, emergency: !!d.emergency, emergencyMatch: d.emergencyMatch || null, language: d.language || null, model: d.model, voice: d.voice });
   return v;
 }
 
@@ -468,7 +473,7 @@ api.post('/agents/:id/call', wrap(async (req, res) => {
   const call = await calls.createCall({ user: req.user, agent: a, direction: 'outbound', from: data.phoneNumber, to, contact });
   const twiml = tw.streamTwiml(`${wsBase(base)}/twilio/media`, { callId: call.id, token: S.makeToken('stream', call.id, STREAM_TTL) });
   try {
-    const sid = await tw.placeCall(await accounts.withPlatformKeys(req.user), { from: data.phoneNumber, to, twiml, statusCallback: `${base}/twilio/status/${a.id}`, timeLimitSec: data.maxMinutes * 60 + 30 });
+    const sid = await tw.placeCall(await accounts.withPlatformKeys(req.user), { from: data.phoneNumber, to, twiml, statusCallback: `${base}/twilio/status/${a.id}`, timeLimitSec: data.maxMinutes * 60 + 30, amdCallback: `${base}/twilio/amd/${a.id}` });
     const saved = await calls.patchCall(call.id, { call_sid: sid, status: 'dialing' });
     res.json({ call: callView(saved) });
   } catch (err) {
@@ -635,7 +640,42 @@ api.post('/calls/:id/hangup', wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
+api.get('/calls/:id/recording', wrap(async (req, res) => {
+  const c = await store.getCall(req.params.id);
+  if (!c || c.user_id !== req.user.id || !c.data.recordingSid) throw httpError(404, 'Recording not found');
+  const r = await tw.fetchRecording(await accounts.withPlatformKeys(req.user), c.data.recordingSid).catch((err) => {
+    throw httpError(502, err.message);
+  });
+  res.set({ 'Content-Type': 'audio/mpeg', 'Cache-Control': 'private, max-age=3600' });
+  res.send(Buffer.from(await r.arrayBuffer()));
+}));
+
+// "Block this number": future calls from it are rejected before the AI answers.
+api.post('/calls/:id/block', wrap(async (req, res) => {
+  const c = await store.getCall(req.params.id);
+  if (!c || c.user_id !== req.user.id) throw httpError(404, 'Call not found');
+  const number = str(c.data.from).replace(/[\s().-]/g, '');
+  if (!agents.E164.test(number)) throw httpError(400, 'This call has no number to block');
+  const a = await store.getAgent(c.agent_id);
+  if (!a) throw httpError(404, 'Agent not found');
+  const list = agents.phoneList(a.data.blockedNumbers, 500);
+  if (!list.includes(number)) list.push(number);
+  a.data = agents.normalize({ ...a.data, blockedNumbers: list.join('\n') });
+  await store.saveAgent(a);
+  await calls.patchCall(c.id, { spam: true });
+  res.json({ ok: true, blocked: number });
+}));
+
 // ---------- Twilio webhooks (signature-checked with the agent owner's auth token)
+
+function spamReason(agentData, from, stirVerstat) {
+  const a = agents.normalize(agentData);
+  const anonymous = !from || /^(anonymous|restricted|unknown|private|\+?266696687)$/i.test(from) || !/\d{7}/.test(from);
+  if (anonymous && a.blockAnonymous) return 'anonymous';
+  const num = from.replace(/[\s().-]/g, '');
+  if (num && agents.phoneList(a.blockedNumbers, 500).includes(num)) return 'blocked_number';
+  return null;
+}
 
 async function twilioContext(req) {
   const agent = await store.getAgent(req.params.agentId);
@@ -651,6 +691,15 @@ app.post('/twilio/voice/:agentId', wrap(async (req, res) => {
   res.type('text/xml');
   if (invalid) return res.status(403).send(tw.sayTwiml('Request could not be verified.'));
   if (!agent) return res.send(tw.sayTwiml('Sorry, this number is not configured.'));
+  // Spam filter: blocked numbers and (optionally) hidden caller ID are rejected before the AI picks up,
+  // so they cost no AI minutes, never page the owner and never get a missed-call text.
+  const from = str(req.body.From);
+  const blocked = spamReason(agent.data, from, str(req.body.StirVerstat));
+  if (blocked) {
+    const row = await calls.createCall({ user: owner || user, agent, direction: 'inbound', from, to: str(req.body.To), callSid: str(req.body.CallSid) });
+    await calls.patchCall(row.id, { status: 'blocked', blocked: blocked, spam: true, endedReason: 'blocked', endedAt: new Date().toISOString() });
+    return res.send('<?xml version="1.0" encoding="UTF-8"?><Response><Reject reason="busy"/></Response>');
+  }
   if (!live.openaiKeyFor(user)) return res.send(tw.sayTwiml('Sorry, the assistant is not available right now.'));
   if (!live.canAccept().ok) return res.send(tw.sayTwiml('Sorry, all of our lines are busy right now. Please call back in a few minutes.'));
   const call = await calls.createCall({ user: owner || user, agent, direction: 'inbound', from: str(req.body.From), to: str(req.body.To), callSid: str(req.body.CallSid) });
@@ -669,11 +718,82 @@ app.post('/twilio/status/:agentId', wrap(async (req, res) => {
     if (req.body.CallDuration) patch.billedDurationSec = Number(req.body.CallDuration);
     if (req.body.AnsweredBy) patch.answeredBy = str(req.body.AnsweredBy);
     // Calls that never reached the agent (busy, no answer...) end here.
-    if (FINAL.has(status) && !call.data.startedAt) Object.assign(patch, { status, endedReason: status, endedAt: new Date().toISOString() });
+    if (call.data.blocked) {
+      // Rejected by the spam filter: keep it marked as blocked.
+    } else if (FINAL.has(status) && !call.data.startedAt) Object.assign(patch, { status, endedReason: status, endedAt: new Date().toISOString() });
     else if (status === 'ringing' && !call.data.startedAt) patch.status = 'ringing';
     await calls.patchCall(call.id, patch);
-    if (FINAL.has(status) && !call.data.startedAt) calls.finalize(call.id);
+    if (FINAL.has(status) && !call.data.startedAt && !call.data.blocked) calls.finalize(call.id);
     sms.onCallStatus({ call, status, user: owner, agent }).catch((err) => console.warn('[sms]', err.message));
+  }
+  res.status(204).end();
+}));
+
+// Played to the person picking up a transfer, before the caller is connected.
+app.post('/twilio/whisper/:agentId', wrap(async (req, res) => {
+  const { agent, invalid } = await twilioContext(req);
+  res.type('text/xml');
+  const call = agent && !invalid ? await store.getCall(str(req.query.call)) : null;
+  if (!call || call.agent_id !== agent.id) return res.send('<Response></Response>');
+  const text = call.data.transferWhisper || `Call for ${agent.data.company || 'the shop'}. Connecting you now.`;
+  res.send(`<?xml version="1.0" encoding="UTF-8"?><Response><Say>${tw.xmlEscape(text)}</Say></Response>`);
+}));
+
+// A transfer leg ended: done if it was answered, otherwise try the next backup number.
+app.post('/twilio/dial/:agentId', wrap(async (req, res) => {
+  const { agent, owner, user, invalid } = await twilioContext(req);
+  res.type('text/xml');
+  if (invalid || !agent) return res.status(invalid ? 403 : 404).send('<Response></Response>');
+  const call = await store.getCall(str(req.query.call));
+  if (!call || call.agent_id !== agent.id) return res.send('<Response><Hangup/></Response>');
+  const status = str(req.body.DialCallStatus);
+  if (status === 'completed' || status === 'answered') return res.send('<Response><Hangup/></Response>');
+  const i = Math.max(1, Number(req.query.i) || 1);
+  const queue = call.data.transferQueue || [];
+  const next = queue[i];
+  const pub = baseUrl(req);
+  if (next) {
+    await calls.patchCall(call.id, { transferredTo: next, transferAttempts: i + 1 });
+    return res.send(
+      tw.dialTwiml(next, {
+        callerId: agent.data.phoneNumber,
+        intro: 'Still trying, one moment.',
+        whisperUrl: `${pub}/twilio/whisper/${agent.id}?call=${call.id}`,
+        actionUrl: `${pub}/twilio/dial/${agent.id}?call=${call.id}&i=${i + 1}`,
+      }),
+    );
+  }
+  // Nobody picked up: tell the caller, and text the owner so the lead isn't lost.
+  await calls.patchCall(call.id, { transferMissed: true });
+  const ownerCell = agent.data.emergencyCell || agent.data.transferNumber;
+  if (ownerCell) {
+    sms
+      .deliver({ user, from: agent.data.phoneNumber, to: ownerCell, kind: 'missed_transfer', relatedId: call.id, body: `Missed transfer: ${call.data.transferWhisper || 'a caller'} Call back ${call.data.from || ''}`.trim() })
+      .catch((err) => console.warn('[sms] missed transfer', err.message));
+  }
+  res.send(tw.sayTwiml("Sorry, nobody could pick up right now. We've sent your details to the team and someone will call you back shortly."));
+  void owner;
+}));
+
+app.post('/twilio/recording/:agentId', wrap(async (req, res) => {
+  const { agent, invalid } = await twilioContext(req);
+  if (invalid || !agent) return res.status(invalid ? 403 : 404).end();
+  const call = await store.getCallBySid(str(req.body.CallSid));
+  if (call && call.agent_id === agent.id && str(req.body.RecordingStatus) === 'completed') {
+    await calls.patchCall(call.id, { recordingSid: str(req.body.RecordingSid), recordingDurationSec: Number(req.body.RecordingDuration) || null });
+  }
+  res.status(204).end();
+}));
+
+// Async voicemail detection on outbound calls.
+app.post('/twilio/amd/:agentId', wrap(async (req, res) => {
+  const { agent, invalid } = await twilioContext(req);
+  if (invalid || !agent) return res.status(invalid ? 403 : 404).end();
+  const call = await store.getCallBySid(str(req.body.CallSid));
+  const answeredBy = str(req.body.AnsweredBy);
+  if (call && call.agent_id === agent.id) {
+    await calls.patchCall(call.id, { answeredBy });
+    if (/^machine|^fax/.test(answeredBy)) live.active.get(call.id)?.voicemail();
   }
   res.status(204).end();
 }));
@@ -823,6 +943,10 @@ function onTwilioStream(ws) {
       if (!call || !agent || !user) return ws.close();
       const callSid = m.start?.callSid || call.call_sid;
       if (callSid && callSid !== call.call_sid) await calls.patchCall(call.id, { call_sid: callSid });
+      const pub = (process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, '');
+      if (agent.data.recordCalls && callSid && pub) {
+        tw.startRecording(user, callSid, `${pub}/twilio/recording/${agent.id}`).catch((err) => console.warn('[record]', err.message));
+      }
       bridge = live.startBridge({
         call,
         agent,
@@ -832,7 +956,17 @@ function onTwilioStream(ws) {
           sendAudio: (payload) => sendTw({ event: 'media', streamSid, media: { payload } }),
           clear: () => sendTw({ event: 'clear', streamSid }),
           hangup: () => tw.hangup(user, callSid),
-          transfer: (number) => tw.transfer(user, callSid, number, agent.data.phoneNumber),
+          transfer: async (number, info = {}) => {
+            // Warm transfer: the person answering hears who is calling and why, and if they don't pick up
+            // the backup numbers are tried in order.
+            const queue = [number, ...agents.phoneList(agent.data.backupNumbers, 4).filter((n) => n !== number)];
+            await calls.patchCall(call.id, { transferQueue: queue, transferWhisper: info.whisper || '' });
+            const pub = (process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, '');
+            const opts = pub
+              ? { whisperUrl: `${pub}/twilio/whisper/${agent.id}?call=${call.id}`, actionUrl: `${pub}/twilio/dial/${agent.id}?call=${call.id}&i=1` }
+              : {};
+            return tw.transfer(user, callSid, number, agent.data.phoneNumber, opts);
+          },
           fail: () => tw.client(user).calls(callSid).update({ twiml: tw.sayTwiml('Sorry, the assistant is unavailable right now. Please try again later.') }).catch(() => {}),
         },
       });

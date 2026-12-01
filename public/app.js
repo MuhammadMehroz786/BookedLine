@@ -22,7 +22,7 @@
   const ENDED = {
     agent_ended: 'Agent ended', caller_hung_up: 'Caller hung up', transferred: 'Transferred', max_duration: 'Max duration',
     error: 'Error', model_closed: 'Model closed', model_error: 'Model error', busy: 'Busy', 'no-answer': 'No answer',
-    failed: 'Failed', canceled: 'Canceled', hung_up_from_dashboard: 'Ended from dashboard', server_shutdown: 'Server restart', stream_error: 'Stream error',
+    failed: 'Failed', canceled: 'Canceled', hung_up_from_dashboard: 'Ended from dashboard', server_shutdown: 'Server restart', stream_error: 'Stream error', blocked: 'Blocked (spam)', voicemail: 'Left a voicemail', silence_timeout: 'Silence',
   };
 
   const S = { me: null, settings: null, agents: [], agentId: null, draft: null, saved: null, dirty: false, tab: 'model', numbers: null, preview: null, test: null, testLines: [], pollTimer: null, sim: { mode: 'inbound', name: '', notes: '', number: '', hd: true }, audioFmt: null };
@@ -370,6 +370,13 @@
             ${field('transferNumber', 'Transfer to human', input('transferNumber', { type: 'tel', ph: '+14155550123' }), 'E.164 format. Leave empty to disable transfers.')}
             ${field('maxMinutes', 'Max call length (minutes)', input('maxMinutes', { type: 'number', attrs: 'min="1" max="60"' }))}
           </div>
+          ${field('backupNumbers', 'If nobody answers, try', input('backupNumbers', { ph: '+14155550124, +14155550125' }), 'Up to 4 backup numbers, tried in order (20 seconds each). Whoever answers first hears who is calling and why before they are connected.')}
+        </div></div>
+        <div class="card"><div class="card-head"><div><h2>Recording and spam</h2></div></div><div class="card-body" style="padding-top:6px">
+          ${toggle('recordCalls', 'Record calls', 'Phone calls are recorded so you can play them back. The greeting adds \u201cThis call may be recorded.\u201d')}
+          ${toggle('blockAnonymous', 'Block hidden numbers', 'Reject calls with no caller ID before the receptionist answers. Most robocalls hide their number.')}
+          ${field('blockedNumbers', 'Blocked numbers', area('blockedNumbers', { rows: 3, ph: '+14155550199' }), 'One per line. These calls are rejected, never page you and never get a text back. You can also block a number from any call.')}
+          ${field('avgJobValue', 'Average job value ($)', input('avgJobValue', { type: 'number', attrs: 'min="0" step="10"' }), 'Used to estimate the revenue your receptionist books on the Today page.')}
         </div></div>`;
     } else if (t === 'phone') {
       body.innerHTML = `
@@ -905,7 +912,7 @@
           ${c.lastError ? `<div class="notice bad">${esc(c.lastError)}</div>` : ''}
           ${c.analysis?.summary ? `<div class="card card-pad stack-sm"><div class="row spread"><h3>Summary</h3>${outcomePill(c.analysis.outcome)}</div><p class="ink2">${esc(c.analysis.summary)}</p>${c.analysis.followUp ? `<p class="small"><span class="muted">Next step:</span> ${esc(c.analysis.followUp)}</p>` : ''}</div>` : c.live ? '<div class="notice accent">Call in progress. The transcript updates every few seconds.</div>' : ''}
           <dl class="kv">
-            <dt>Status</dt><dd>${c.live ? '<span class="pill ok live"><span class="d"></span>Live</span>' : esc(ENDED[c.endedReason] || c.endedReason || statusText(c) || '—')}</dd>
+            <dt>Status</dt><dd>${c.live ? '<span class="pill ok live"><span class="d"></span>Live</span>' : esc(ENDED[c.endedReason] || c.endedReason || statusText(c) || '—')}${c.spam ? ' <span class="pill warn"><span class="d"></span>Spam</span>' : ''}${c.voicemail ? ' <span class="pill"><span class="d"></span>Voicemail</span>' : ''}${c.transferMissed ? ' <span class="pill bad"><span class="d"></span>Transfer not answered</span>' : ''}</dd>
             <dt>Duration</dt><dd>${dur(c.durationSec)}</dd>
             ${c.direction !== 'web' ? `<dt>From</dt><dd class="mono">${esc(c.from)}</dd><dt>To</dt><dd class="mono">${esc(c.to)}</dd>` : ''}
             ${c.contact?.name || c.contact?.notes ? `<dt>Contact</dt><dd>${esc([c.contact.name, c.contact.notes].filter(Boolean).join(' — '))}</dd>` : ''}
@@ -916,12 +923,19 @@
             ${c.webhook ? `<dt>Webhook</dt><dd>${c.webhook.ok ? '<span class="pill ok"><span class="d"></span>Delivered</span>' : `<span class="pill bad"><span class="d"></span>${esc(c.webhook.error || 'HTTP ' + c.webhook.status)}</span>`}</dd>` : ''}
           </dl>
           ${cap.length ? `<div><h3 style="margin-bottom:8px">Captured details</h3><dl class="kv">${cap.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></div>` : ''}
-          <div class="audio-ph"><div class="wave" aria-hidden="true"><i style="height:8px"></i><i style="height:16px"></i><i style="height:11px"></i><i style="height:20px"></i><i style="height:9px"></i><i style="height:14px"></i></div><span>Recording placeholder. Audio is not stored yet.</span></div>
+          ${c.hasRecording ? `<div><h3 style="margin-bottom:8px">Recording</h3><audio controls preload="none" style="width:100%" src="/api/calls/${esc(c.id)}/recording"></audio></div>` : c.direction !== 'web' && !c.live ? '<div class="muted small">No recording. Turn on call recording on the receptionist\u2019s Call tab.</div>' : ''}
+          ${c.transferWhisper ? `<div class="small"><span class="muted">Owner heard before connecting:</span> ${esc(c.transferWhisper)}</div>` : ''}
+          ${c.direction === 'inbound' && c.from && !c.blocked ? `<div class="row"><button class="btn sm ghost danger" id="blockNum" type="button">Block ${esc(c.from)}</button><span class="muted tiny">Future calls from this number are rejected before the receptionist answers.</span></div>` : ''}
           <div><h3 style="margin-bottom:10px">Transcript</h3>
             <div class="transcript tall">${lines.length ? lines.map((l) => `<div class="msg ${l.role}"><div class="who">${l.role === 'agent' ? 'Agent' : 'Caller'}<div class="ts">${dur(l.at / 1000)}</div></div><div class="t">${esc(l.text)}</div></div>`).join('') : '<div class="empty">No transcript captured</div>'}</div>
           </div>
         </div>`;
       $('#closeDr', dr).onclick = close;
+      $('#blockNum', dr) && ($('#blockNum', dr).onclick = async () => {
+        if (!(await confirmBox({ title: `Block ${c.from}?`, message: 'Calls from this number will be rejected. You can unblock it on the receptionist\u2019s Call tab.', okLabel: 'Block number', danger: true }))) return;
+        await api(`/calls/${c.id}/block`, { body: {} }).then(() => toast('Number blocked')).catch((e) => toast(e.message, true));
+        draw();
+      });
       $('#hang', dr) && ($('#hang', dr).onclick = async () => {
         await api(`/calls/${c.id}/hangup`, { body: {} }).catch((e) => toast(e.message, true));
         setTimeout(draw, 1200);

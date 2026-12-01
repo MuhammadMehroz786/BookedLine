@@ -320,7 +320,7 @@ async function placeFollowUp(sub) {
   await calls.patchCall(call.id, { followUp: followUpScript(form, { submissionId: sub.id, contact: d.contact, data: d }) });
   const twiml = tw.streamTwiml(`${base.replace(/^http/, 'ws')}/twilio/media`, { callId: call.id, token: secrets.makeToken('stream', call.id, STREAM_TTL) });
   try {
-    const sid = await tw.placeCall(platform, { from: a.phoneNumber, to: d.contact.phone, twiml, statusCallback: `${base}/twilio/status/${agentRow.id}`, timeLimitSec: a.maxMinutes * 60 + 30 });
+    const sid = await tw.placeCall(platform, { from: a.phoneNumber, to: d.contact.phone, twiml, statusCallback: `${base}/twilio/status/${agentRow.id}`, timeLimitSec: a.maxMinutes * 60 + 30, amdCallback: `${base}/twilio/amd/${agentRow.id}` });
     await calls.patchCall(call.id, { call_sid: sid, status: 'dialing' });
     await store.patchSubmissionData(sub.id, { callStatus: 'calling', callId: call.id, callAttempts: (d.callAttempts || 0) + 1, callError: null });
   } catch (err) {
