@@ -113,7 +113,8 @@ async function renderHome() {
       api('/messages'),
       api('/results?days=' + days),
     ]);
-    const list = calls.calls || [];
+    const all = calls.calls || [];
+    const list = all.filter((c) => !c.spam);
     const jobs = bookings.bookings || [];
     const booked = jobs.filter((b) => b.status === 'pending' || b.status === 'confirmed').length;
     const emergencies = list.filter((c) => c.emergency).length;
@@ -138,8 +139,8 @@ async function renderHome() {
         </div>
         <div class="card">
           <div class="card-head"><div><h2>Recent calls</h2><p>Open a row for the transcript.</p></div><a class="btn sm" href="#calls">All calls</a></div>
-          ${list.length ? `<div class="table-wrap"><table><thead><tr><th>When</th><th>From</th><th>What happened</th></tr></thead><tbody>
-            ${list.slice(0, 8).map((c) => `<tr data-href="#calls/${c.id}"><td>${esc(when(c.startedAt || c.created_at))}</td><td class="mono">${esc(c.from || '—')}</td><td class="wrap">${c.emergency ? '<span class="pill bad"><span class="d"></span>Emergency</span> ' : ''}${esc(c.summary || c.status || 'In progress')}</td></tr>`).join('')}
+          ${all.length ? `<div class="table-wrap"><table><thead><tr><th>When</th><th>From</th><th>What happened</th></tr></thead><tbody>
+            ${all.slice(0, 8).map((c) => `<tr data-href="#calls/${c.id}"><td>${esc(when(c.startedAt || c.created_at))}</td><td class="mono">${esc(c.from || '—')}</td><td class="wrap">${c.emergency ? '<span class="pill bad"><span class="d"></span>Emergency</span> ' : ''}${c.spam ? '<span class="pill warn"><span class="d"></span>Blocked as spam</span>' : esc(c.summary || c.status || 'In progress')}</td></tr>`).join('')}
           </tbody></table></div>` : '<div class="empty">No calls yet. When the line is connected, they show up here.</div>'}
         </div>
       </div>`;
