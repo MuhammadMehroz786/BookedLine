@@ -71,7 +71,7 @@
     const bh = n ? Math.max(8, (n / max) * (h - 18)) : 8;
     const x = i * (bw + gap);
     const y = h - 16 - bh;
-    return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="4" fill="${n ? 'currentColor' : '#d4d4d8'}" opacity="${n ? 0.95 : 1}"></rect><text x="${(x + bw / 2).toFixed(1)}" y="${h - 2}" text-anchor="middle" font-size="10" fill="currentColor" opacity="0.55">${labels[days[i].getDay()]}</text>`;
+    return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="4" style="fill:${n ? 'currentColor' : 'var(--line-2)'}"></rect><text x="${(x + bw / 2).toFixed(1)}" y="${h - 2}" text-anchor="middle" font-size="10" fill="currentColor" opacity="0.55">${labels[days[i].getDay()]}</text>`;
   }).join('');
   return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Calls in the last 7 days" style="color:var(--accent)">${bars}</svg>`;
 }
@@ -106,42 +106,94 @@ async function renderHome() {
     const me = S.me;
     if (me.user.role === 'agency_admin' && !me.actingAsShop) return V.go('clients');
     const days = [7, 30, 90].includes(S.resultsDays) ? S.resultsDays : 30;
-    const [calls, bookings, ob, messages, res] = await Promise.all([
+    const [calls, bookings, ob, messages, res, agentsRes, jobberRes] = await Promise.all([
       api('/calls'),
       api('/bookings'),
       api('/onboarding'),
       api('/messages'),
       api('/results?days=' + days),
+      api('/agents').catch(() => ({ agents: [] })),
+      api('/jobber').catch(() => ({})),
     ]);
     const all = calls.calls || [];
     const list = all.filter((c) => !c.spam);
     const jobs = bookings.bookings || [];
+    const agents = agentsRes.agents || [];
     const booked = jobs.filter((b) => b.status === 'pending' || b.status === 'confirmed').length;
+    const confirmed = jobs.filter((b) => b.status === 'confirmed').length;
     const emergencies = list.filter((c) => c.emergency).length;
-    const missed = (messages.messages || []).filter((m) => m.kind === 'missed_call').length;
+    const texts = messages.messages || [];
+    const missed = texts.filter((m) => m.kind === 'missed_call').length;
     const setup = ob.onboarding || {};
     const shop = setup.businessName || me.user.name || 'your shop';
+    const lineAgent = agents.find((a) => a.phoneNumber);
+    const today = list.filter((c) => new Date(c.startedAt || c.created_at).toDateString() === new Date().toDateString()).length;
+
+    // Setup checklist, modeled on the numbered strip on voice-factory's agents page.
+    const steps = [
+      { done: !!(setup.businessName && setup.emergencyCell), t: 'Shop details', d: setup.emergencyCell ? 'Hours, services and emergency cell saved' : 'Add the cell that rings for emergencies', href: '#setup' },
+      { done: agents.some((a) => a.tested), t: 'Test the receptionist', d: 'Talk to it in your browser first', href: '#agents' },
+      { done: !!jobberRes.connected, t: 'Connect Jobber', d: jobberRes.connected ? (jobberRes.accountName || 'Connected') : (setup.jobberSkipped ? 'Skipped for now. Bookings stay here.' : 'So bookings land in Jobber'), href: '#settings' },
+      { done: !!lineAgent, t: 'Attach a phone number', d: lineAgent ? 'Your line is answered' : 'Forward your line or attach a Twilio number', href: '#agents' },
+    ];
+    const left = steps.filter((x) => !x.done).length;
+    const hoursLine = (String(setup.hours || '').split(/\n|\. /)[0] || 'Not set').replace(/\.$/, '');
+    const lang = { en: 'English', es: 'Spanish', both: 'English and Spanish' }[setup.languages] || 'English and Spanish';
+    const pill = (kind, text) => `<span class="pill${kind ? ' ' + kind : ''}"><span class="d"></span>${esc(text)}</span>`;
+    const outcome = (c) => c.spam ? pill('warn', 'Blocked as spam') : c.emergency ? pill('bad', 'Emergency') : c.transferredTo ? pill('warn', 'Transferred') : pill('', c.status || 'Ended');
+    const phoneIcon = '<svg class="i" viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2Z"/></svg>';
+    const micIcon = '<svg class="i" viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M19 11a7 7 0 0 1-14 0M12 18v3"/></svg>';
+
+    const callsCard = all.length
+      ? `<div class="table-wrap"><table><thead><tr><th>When</th><th>From</th><th>What happened</th><th>Outcome</th></tr></thead><tbody>
+          ${all.slice(0, 8).map((c) => `<tr data-href="#calls/${c.id}"><td>${esc(when(c.startedAt || c.created_at))}</td><td class="mono">${esc(c.from || 'Browser test')}</td><td class="wrap">${esc(c.spam ? 'Robocall or spam, hung up' : (c.summary || 'In progress'))}</td><td>${outcome(c)}</td></tr>`).join('')}
+        </tbody></table></div>`
+      : `<div class="blank"><div><div class="ic">${phoneIcon}</div><h3>No calls yet</h3><p class="muted small" style="margin-top:4px">Run a test call, or attach your number and calls show up here.</p><a class="btn primary" style="margin-top:14px" href="#agents">Start a test call</a></div></div>`;
+
     main.innerHTML = `
-      <div class="page-head"><div><h1>Today</h1><p>${esc(shop)}</p></div>
-        ${setup.complete ? '<a class="btn" href="#calls">Open calls</a>' : '<a class="btn primary" href="#setup">Finish setup</a>'}</div>
+      <div class="page-head">
+        <div><h1>Today</h1><p>${esc(shop)} · ${esc(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))}</p></div>
+        <div class="row">
+          ${lineAgent ? pill('ok live', 'Line live') : pill('warn', 'Not live yet')}
+          <a class="btn" href="#agents">${micIcon}Test call</a>
+          ${left ? '<a class="btn primary" href="#setup">Finish setup</a>' : '<a class="btn primary" href="#calls">Open calls</a>'}
+        </div>
+      </div>
+      ${left ? `<div class="card setup-card"><div class="setup">${steps.map((x, i) => `
+        <a class="s${x.done ? ' done' : ''}" href="${x.href}">
+          <div class="row nowrap"><span class="num">${x.done ? '&#10003;' : i + 1}</span><h3>${esc(x.t)}</h3></div>
+          <p class="muted tiny">${esc(x.d)}</p>
+        </a>`).join('')}</div></div>` : ''}
       <div class="page">
-        ${setup.complete ? '' : `<div class="notice accent" style="margin-bottom:12px">Setup is still open. Hours, the emergency cell, and language have sensible defaults.</div>`}
-        <div class="stat-row">
-          <div class="card stat"><div class="muted small">Calls</div><div class="n">${list.length}</div></div>
-          <div class="card stat"><div class="muted small">Booked jobs</div><div class="n">${booked}</div></div>
-          <div class="card stat"><div class="muted small">Emergencies transferred</div><div class="n">${emergencies}</div></div>
-          <div class="card stat"><div class="muted small">Missed-call texts</div><div class="n">${missed}</div></div>
+        <div class="stats">
+          <div class="card stat"><div class="muted small">Calls answered</div><div class="n">${list.length}</div><div class="tiny muted">${today} today</div></div>
+          <div class="card stat"><div class="muted small">Jobs booked</div><div class="n">${booked}</div><div class="tiny muted">${confirmed} confirmed by YES</div></div>
+          <div class="card stat"><div class="muted small">Emergencies</div><div class="n">${emergencies}</div><div class="tiny muted">Transferred to your cell</div></div>
+          <div class="card stat"><div class="muted small">Missed-call texts</div><div class="n">${missed}</div><div class="tiny muted">${texts.length} texts in total</div></div>
         </div>
         ${resultsCard(res)}
-        <div class="card" style="margin-bottom:12px">
-          <div class="card-head"><div><h2>Last 7 days</h2><p>Calls by day.</p></div></div>
-          <div class="card-body">${weekChart(list)}</div>
-        </div>
-        <div class="card">
-          <div class="card-head"><div><h2>Recent calls</h2><p>Open a row for the transcript.</p></div><a class="btn sm" href="#calls">All calls</a></div>
-          ${all.length ? `<div class="table-wrap"><table><thead><tr><th>When</th><th>From</th><th>What happened</th></tr></thead><tbody>
-            ${all.slice(0, 8).map((c) => `<tr data-href="#calls/${c.id}"><td>${esc(when(c.startedAt || c.created_at))}</td><td class="mono">${esc(c.from || '—')}</td><td class="wrap">${c.emergency ? '<span class="pill bad"><span class="d"></span>Emergency</span> ' : ''}${c.spam ? '<span class="pill warn"><span class="d"></span>Blocked as spam</span>' : esc(c.summary || c.status || 'In progress')}</td></tr>`).join('')}
-          </tbody></table></div>` : '<div class="empty">No calls yet. When the line is connected, they show up here.</div>'}
+        <div class="dash-grid">
+          <div class="card">
+            <div class="card-head"><div><h2>Recent calls</h2><p>Open a row for the transcript and summary.</p></div><a class="btn sm" href="#calls">All calls</a></div>
+            ${callsCard}
+          </div>
+          <div class="dash-rail">
+            <div class="card">
+              <div class="card-head"><div><h2>Receptionist</h2><p>What callers get right now.</p></div><a class="btn sm ghost" href="#setup">Edit</a></div>
+              <div class="card-body"><dl class="kv">
+                <dt>Shop</dt><dd>${esc(shop)} · ${setup.trade === 'hvac' ? 'HVAC' : 'Plumbing'}</dd>
+                <dt>Hours</dt><dd>${esc(hoursLine)}</dd>
+                <dt>Emergencies</dt><dd>${setup.emergencyCell ? `<span class="mono">${esc(setup.emergencyCell)}</span>` : pill('warn', 'No cell set')}</dd>
+                <dt>Languages</dt><dd>${esc(lang)}</dd>
+                <dt>Jobber</dt><dd>${jobberRes.connected ? pill('ok', 'Connected') : pill('', 'Not connected')}</dd>
+                <dt>Phone line</dt><dd>${lineAgent ? `<span class="mono">${esc(lineAgent.phoneNumber)}</span>` : pill('', 'No number yet')}</dd>
+              </dl></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><div><h2>Last 7 days</h2><p>Calls by day.</p></div></div>
+              <div class="card-body">${weekChart(list)}</div>
+            </div>
+          </div>
         </div>
       </div>`;
     main.querySelectorAll('[data-href]').forEach((row) => { row.onclick = () => { location.hash = row.dataset.href.slice(1); }; });
@@ -184,15 +236,22 @@ async function renderHome() {
       main.innerHTML = `
         <div class="page-head"><div><h1>Set up the receptionist</h1><p>Step ${idx + 1} of ${STEP_LABELS.length}. You can change any answer later.</p></div></div>
         <div class="page wizard">
-          <div class="progress" role="progressbar" aria-valuemin="1" aria-valuemax="${STEP_LABELS.length}" aria-valuenow="${idx + 1}" aria-label="Setup progress"><span style="width:${Math.round(((idx + 1) / STEP_LABELS.length) * 100)}%"></span></div>
-          <div class="steps" role="tablist">${STEP_LABELS.map(([id, label], i) => `<button type="button" data-step="${id}" aria-current="${id === step ? 'step' : 'false'}">${i + 1}. ${label}</button>`).join('')}</div>
-          <form class="card card-pad" id="stepForm">${stepBody(step, state, serviceChoices)}
-            <div id="stepErr" class="notice bad hidden" role="alert" style="margin-top:14px"></div>
-            <div class="row" style="margin-top:18px;justify-content:space-between">
-              ${idx > 0 ? '<button class="btn" type="button" id="back">Back</button>' : '<span></span>'}
-              <button class="btn primary" type="submit" id="next">${idx === STEP_LABELS.length - 1 ? 'Finish' : 'Save and continue'}</button>
-            </div>
-          </form>
+          <div class="wiz">
+            <nav class="card wiz-steps" aria-label="Setup steps">
+              <div class="wiz-progress" role="progressbar" aria-valuemin="1" aria-valuemax="${STEP_LABELS.length}" aria-valuenow="${idx + 1}" aria-label="Setup progress"><span style="width:${Math.round(((idx + 1) / STEP_LABELS.length) * 100)}%"></span></div>
+              ${STEP_LABELS.map(([id, label], i) => `<button type="button" class="wiz-step${i < idx ? ' done' : ''}${id === step ? ' on' : ''}" data-step="${id}" aria-current="${id === step ? 'step' : 'false'}"><span class="num">${i < idx ? '&#10003;' : i + 1}</span>${label}</button>`).join('')}
+            </nav>
+            <form class="card" id="stepForm">
+              <div class="card-head"><div><h2>${STEP_LABELS[idx][1]}</h2><p>Step ${idx + 1} of ${STEP_LABELS.length}</p></div></div>
+              <div class="card-body">${stepBody(step, state, serviceChoices)}
+                <div id="stepErr" class="notice bad hidden" role="alert"></div>
+              </div>
+              <div class="wiz-foot">
+                ${idx > 0 ? '<button class="btn" type="button" id="back">Back</button>' : '<span></span>'}
+                <button class="btn primary" type="submit" id="next">${idx === STEP_LABELS.length - 1 ? 'Finish' : 'Save and continue'}</button>
+              </div>
+            </form>
+          </div>
         </div>`;
       main.querySelectorAll('[data-step]').forEach((b) => { b.onclick = () => { read(step, state); step = b.dataset.step; draw(); }; });
       $('#back') && ($('#back').onclick = () => { read(step, state); step = STEP_LABELS[idx - 1][0]; draw(); });
