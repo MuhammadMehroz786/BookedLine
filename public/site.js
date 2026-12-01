@@ -116,9 +116,9 @@
 
     // ---- Live demo: a real call with the scenario's receptionist, shown as notifications on the phone.
     var LIVE = [
-      { s: 'routine', hint: 'Talk to the receptionist yourself. Say something like “my water heater is leaking, can someone come Tuesday?”' },
-      { s: 'emergency', hint: 'It’s 2 a.m. and the shop is closed. Try “my basement is flooding, a pipe just burst!”' },
-      { s: 'spanish', hint: 'Talk to it in Spanish. Try “Hola, mi calefacción no funciona.”' }
+      { s: 'routine', hint: 'Call a real AI receptionist. Try “my water heater is leaking, how much to fix it and can you come tomorrow?”' },
+      { s: 'emergency', hint: 'It’s 2 a.m. and the office is closed. Try “a pipe just burst and water’s everywhere!” and hear it reach the owner.' },
+      { s: 'spanish', hint: 'Talk to it in Spanish. Try “Hola, mi calentador de agua está goteando, ¿cuánto cuesta?”' }
     ];
     var liveBox = $('liveTry'), liveBtn = $('liveBtn'), liveLabel = $('liveLabel'), liveHint = $('liveHint');
     var call = null, connecting = false, lines = {};

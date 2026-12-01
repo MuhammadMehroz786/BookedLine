@@ -103,6 +103,28 @@ const MESSAGES = {
   forbidden: 'This demo only runs on our website.',
 };
 
+// Rich, concrete facts so demo callers get real answers (prices, windows, policies) instead of "we'll follow up".
+const FACTS = `# Company facts
+- Rivera Plumbing & Heating is family owned. Marco Rivera started it in 2009 and still runs it; his daughter Elena manages the office.
+- Licensed and insured in Texas, 9 technicians, 4.9 stars from about 1,200 Google reviews.
+- Service area: Austin, Round Rock, Cedar Park, Pflugerville, Georgetown and Kyle.
+
+# Prices (say "about" and that the tech confirms on site)
+- Service call: $89, waived if we do the repair.
+- Drain or toilet clog: from $189. Main sewer line clearing: from $349.
+- Leak repair under a sink or behind a toilet: usually $150 to $300.
+- Water heater flush: $149. New 50-gallon gas water heater, installed: from $1,650. Tankless: from $3,900.
+- Furnace or AC tune-up: $129. Furnace or AC repair diagnostic: $89, waived with the repair.
+- After-hours emergency visit: $149 trip fee on top of the repair.
+
+# Booking
+- Arrival windows are 2 hours: 8 to 10, 10 to 12, 1 to 3 and 3 to 5, Monday to Friday; Saturday 8 to 10 and 10 to 12.
+- Today is usually full; tomorrow and the rest of the week have openings. Offer two windows to choose from.
+- Before booking, read back the name, address, problem and window in one sentence, then book it.
+- The tech calls about 30 minutes before arriving. Card, cash and checks accepted; financing on installs over $1,000.
+- 1-year warranty on labor, manufacturer warranty on parts.
+- Comfort Club membership: $14 a month, two tune-ups a year, no service call fees, priority booking.`;
+
 const SHOP = {
   businessName: 'Rivera Plumbing & Heating',
   trade: 'plumbing',
@@ -117,18 +139,20 @@ const SCENARIOS = {
   routine: {
     id: 'agt_public_demo_routine',
     languages: 'both',
-    note: 'Play along with whatever routine plumbing or heating job they describe and book it into a window that suits them.',
+    greeting: 'Good morning, {{company}}, this is {{agent}}. How can I help?',
+    note: 'It is a weekday morning. Help with whatever plumbing or heating job they describe: answer price questions from the facts, offer two arrival windows, read the details back and book it.',
   },
   emergency: {
     id: 'agt_public_demo_emergency',
     languages: 'both',
-    note: 'Pretend it is 2 a.m. on a Saturday and the shop is closed. If they describe an emergency, it is transferred to the owner.',
+    greeting: "You've reached the {{company}} after-hours line, this is {{agent}}. What's going on?",
+    note: 'It is 2 a.m. on a Saturday and the office is closed, but Marco is on call for emergencies. Answer like an after-hours line that still helps. For a real emergency (burst pipe, flooding, sewage backup, gas smell, no heat in freezing weather) stay calm, give one safety step and say you are connecting them to Marco right now. For anything routine, offer the first window on Monday.',
   },
   spanish: {
     id: 'agt_public_demo_spanish',
     languages: 'es',
     greeting: 'Gracias por llamar a {{company}}, le habla {{agent}}. ¿En qué le puedo ayudar?',
-    note: 'The caller wants to hear the Spanish receptionist. Speak Spanish unless they clearly switch to English.',
+    note: 'It is early evening. Speak natural, friendly Latin American Spanish the whole call, unless the caller clearly switches to English. Say prices and times the way a Spanish speaker would. Help them and book a visit just like a routine call.',
   },
 };
 
@@ -156,7 +180,8 @@ async function ensure() {
       ...(sc.greeting ? { greeting: sc.greeting } : {}),
       name: `Homepage demo: ${key}`,
       maxMinutes: MAX_MINUTES(),
-      knowledge: `${patch.knowledge}\nThis is a live demo on the BookedLine website. The caller is trying the receptionist out. ${sc.note}`,
+      knowledge: `${patch.knowledge}\n\n${FACTS}\n\n# This call\nThis is a live demo on the BookedLine website: the caller is a business owner trying you out. Treat them exactly like a real customer and stay in character. Be quick, warm and decisive, like the best front desk person they have ever called. ${sc.note}`,
+      rules: `${patch.rules}\nKeep every turn to one or two short sentences.\nIf the caller interrupts, stop and listen.\nNever say you are in a demo unless asked.`,
     });
     await store.saveAgent({ id: sc.id, user_id: USER_ID, data: agentData });
   }
