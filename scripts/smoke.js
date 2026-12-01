@@ -454,6 +454,12 @@ async function main() {
   assert.match(r.json.preview.opening, /This call may be recorded\./);
   r = await req('PUT', `/api/agents/${agent.id}`, { recordCalls: false, blockAnonymous: false });
   console.log('ok  recording callback, recording notice, transfer whisper and no-answer fallback');
+  r = await req('GET', '/api/results?days=30');
+  assert.equal(r.status, 200, r.text);
+  assert.ok(r.json.spamBlocked >= 3, 'blocked calls are counted');
+  assert.equal(r.json.avgJobValue, 350);
+  assert.ok('bookingRate' in r.json && 'afterHours' in r.json);
+  console.log('ok  results (booking rate, revenue estimate, spam blocked)');
 
   r = await req('PUT', `/api/agents/${agent.id}`, { emergencyCell: '+14155550123', bookJobs: true });
   assert.equal(r.status, 200, r.text);

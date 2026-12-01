@@ -2,6 +2,7 @@
 // BookedLine routes: onboarding, agency shops, branding, platform keys,
 // Jobber OAuth, bookings, texts and the billing placeholder.
 
+const results = require('./results');
 const store = require('./store');
 const S = require('./secrets');
 const tw = require('./twilio');
@@ -130,7 +131,9 @@ function register(api, { wrap, httpError, baseUrl, rateLimited }) {
     const out = [];
     for (const s of shops) {
       const calls = await store.listCalls(s.id, { limit: 200 });
+      const r = await results.forUser(s.id, { days: 30 });
       out.push({
+        results30: { answered: r.answered, booked: r.booked, bookingRate: r.bookingRate, bookedRevenue: r.bookedRevenue, emergencies: r.emergencies, spamBlocked: r.spamBlocked },
         id: s.id,
         email: s.email,
         name: s.data?.name || '',
@@ -319,6 +322,11 @@ function register(api, { wrap, httpError, baseUrl, rateLimited }) {
     if (!agent || agent.user_id !== req.user.id) throw httpError(400, 'Set up the receptionist before booking a job');
     const booking = await receptionist.bookJob({ user: req.user, agent, details: req.body || {} });
     res.json({ booking: bookingView(booking, { full: true }) });
+  }));
+
+  api.get('/results', wrap(async (req, res) => {
+    const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+    res.json(await results.forUser(req.user.id, { days }));
   }));
 
   api.get('/messages', wrap(async (req, res) => {
