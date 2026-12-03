@@ -126,6 +126,13 @@ async function renderHome() {
     const missed = texts.filter((m) => m.kind === 'missed_call').length;
     const setup = ob.onboarding || {};
     const shop = setup.businessName || me.user.name || 'your shop';
+    const hourNow = new Date().getHours();
+    const greeting = hourNow < 12 ? 'Good morning' : hourNow < 18 ? 'Good afternoon' : 'Good evening';
+    // Answer rate over the selected range, drawn as a half gauge. No calls yet reads as an empty gauge, not 0%.
+    const rate = res && res.answerRate != null ? Math.max(0, Math.min(1, res.answerRate)) : null;
+    const gauge = `<div class="card gauge-card"><div class="card-head"><div><h2>Answer rate</h2><p>Last ${days} days.</p></div></div>
+      <div class="card-body"><div class="gauge"><svg viewBox="0 0 200 116" aria-hidden="true"><path d="M16 104a84 84 0 0 1 168 0" fill="none" stroke="var(--hover)" stroke-width="14" stroke-linecap="round"/>${rate == null ? '' : `<path class="gauge-fill" d="M16 104a84 84 0 0 1 168 0" fill="none" stroke="var(--accent)" stroke-width="14" stroke-linecap="round" pathLength="100" stroke-dasharray="100" style="--to:${(100 - rate * 100).toFixed(1)}"/>`}</svg>
+      <div class="gauge-n"><b>${rate == null ? '\u2014' : Math.round(rate * 100) + '%'}</b><span>${rate == null ? 'No calls yet' : 'of calls answered'}</span></div></div></div></div>`;
     const lineAgent = agents.find((a) => a.phoneNumber);
     const today = list.filter((c) => new Date(c.startedAt || c.created_at).toDateString() === new Date().toDateString()).length;
 
@@ -152,7 +159,7 @@ async function renderHome() {
 
     main.innerHTML = `
       <div class="page-head">
-        <div><h1>Today</h1><p>${esc(shop)} · ${esc(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))}</p></div>
+        <div><h1 class="greet">${esc(greeting)}, ${esc(shop)}</h1><p>${esc(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))} · Today</p></div>
         <div class="row">
           ${lineAgent ? pill('ok live', 'Line live') : pill('warn', 'Not live yet')}
           <a class="btn" href="#agents">${micIcon}Test call</a>
@@ -178,6 +185,7 @@ async function renderHome() {
             ${callsCard}
           </div>
           <div class="dash-rail">
+            ${gauge}
             <div class="card">
               <div class="card-head"><div><h2>Receptionist</h2><p>What callers get right now.</p></div><a class="btn sm ghost" href="#setup">Edit</a></div>
               <div class="card-body"><dl class="kv">
