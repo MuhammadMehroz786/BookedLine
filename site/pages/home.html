@@ -1,22 +1,22 @@
 <!-- title: BookedLine: AI receptionist for plumbing &amp; HVAC -->
 <!-- description: BookedLine answers every call for your plumbing or HVAC shop, day or night. Emergencies ring your cell, routine jobs land in Jobber, and Spanish callers are answered in Spanish. -->
     <!-- HERO -->
-    <section class="hero">
-      <div class="wrap hero-grid">
-        <div>
-          <h1>Every call answered.<br>Every job <span class="hl">booked.<svg viewBox="0 0 200 20" preserveAspectRatio="none" aria-hidden="true"><path d="M3 15C50 5 140 3 197 11" fill="none" stroke="#dc790a" stroke-width="5" stroke-linecap="round" opacity=".35"/></svg></span></h1>
-          <p class="lede">You're under a sink. The phone rings. With BookedLine it still gets answered on the first ring. Burst pipes go straight to your cell, routine work goes into Jobber, and Spanish-speaking callers hear Spanish.</p>
-          <div class="hero-actions">
+    <section class="x-hero">
+      <div class="x-hero-panel">
+        <div class="wrap">
+          <a class="x-chip rv" href="/solar">Now calling solar leads in under a minute <span aria-hidden="true">&raquo;</span></a>
+          <h1 class="rv">Every call answered. Every job booked.</h1>
+          <p class="x-lede rv">BookedLine is the AI receptionist for plumbing and HVAC shops. It picks up on the first ring, sends emergencies to your cell and books the rest into Jobber.</p>
+          <div class="hero-actions rv">
             <a class="b b-primary b-lg" href="/login?mode=signup&amp;type=shop">Answer my calls <svg><use href="#i-arrow"/></svg></a>
             <a class="b b-line b-lg" href="#demo" id="playDemo"><svg><use href="#i-play"/></svg> Hear a call</a>
           </div>
-          <div class="hero-proof">
-            <span><svg><use href="#i-check"/></svg>Live in about 10 minutes</span>
-            <span><svg><use href="#i-check"/></svg>Keeps your existing number</span>
-            <span><svg><use href="#i-check"/></svg>Books straight into Jobber</span>
-          </div>
-        </div>
-
+          <div class="x-stage">
+            <div class="x-float f1" aria-hidden="true"><span class="k">Calls answered</span><b data-count="23">23</b><span class="s">0 missed today</span><div class="x-bars"><i style="height:38%"></i><i style="height:62%"></i><i style="height:45%"></i><i style="height:80%"></i><i style="height:58%"></i><i style="height:100%"></i><i style="height:72%"></i></div></div>
+            <div class="x-float f2 amber" aria-hidden="true"><span class="k">Booked this week</span><b>$<span data-count="3800" data-sep="1">3,800</span></b><svg viewBox="0 0 160 46" class="x-spark"><path d="M2 40c22-2 30-22 52-20s26 14 46 6 30-22 58-24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="100" cy="26" r="4.5" fill="#fff"/></svg><span class="x-tagchip">Tue 9&ndash;11</span></div>
+            <div class="x-float f3" aria-hidden="true"><svg viewBox="0 0 120 84" class="x-gauge"><path d="M14 74a46 46 0 0 1 92 0" fill="none" stroke="#ecebe7" stroke-width="10" stroke-linecap="round"/><path class="g1" d="M14 74a46 46 0 0 1 92 0" fill="none" stroke="#dc790a" stroke-width="10" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><b><span data-count="100">100</span>%</b><span class="k">Answer rate</span></div>
+            <div class="x-float f4 dark" aria-hidden="true"><span class="k">Emergency &middot; 2:14 a.m.</span><b>Burst pipe</b><span class="x-pillrow"><i></i>Transferred to your cell in 4s</span></div>
+            <div class="x-float f5" aria-hidden="true"><span class="x-ok">&#10003;</span><span><b>Jobber</b><span class="s">Job confirmed &middot; Water heater</span></span></div>
         <div class="demo" id="demo">
           <div class="ph-tabs" role="tablist" aria-label="Example calls">
             <button role="tab" aria-selected="true" data-s="0">Routine job</button>
@@ -44,15 +44,17 @@
             <p id="liveHint">Call a real AI receptionist. Try &ldquo;my water heater is leaking, how much to fix it and can you come tomorrow?&rdquo;</p>
           </div>
         </div>
+          </div>
+          <p class="x-note">Example calls and numbers.</p>
+        </div>
       </div>
     </section>
     <script src="/tester.js"></script>
 
-    <!-- INTEGRATIONS -->
-    <section class="strip" aria-label="Integrations">
+    <section class="x-logos" aria-label="Integrations">
       <div class="wrap">
-        <p>Plugs into the tools you already run on</p>
-        <ul>
+        <p class="rv">Plugs into the tools you already run on</p>
+        <ul class="rv">
           <li><svg><use href="#i-cal"/></svg>Jobber</li>
           <li><svg><use href="#i-phone"/></svg>Twilio</li>
           <li><svg><use href="#i-bolt"/></svg>OpenAI Realtime</li>
@@ -61,76 +63,136 @@
       </div>
     </section>
 
-    <section class="sec">
-      <div class="wrap">
-        <div class="sec-head rv">
-          <p class="tag">What it does</p>
-          <h2>A receptionist that knows the trade.</h2>
-        <p class="sub">It tells a dripping faucet from a flooded basement, and handles each one the right way.</p>
-        </div>
-        <div class="cards4">
-          <a class="lcard rv" href="/product#emergency"><span class="ic ic-r"><svg><use href="#i-bolt"/></svg></span><h3>Emergency transfer</h3><p>Burst pipes, no heat, gas or flooding ring your cell at any hour.</p><span class="more">Learn more <svg><use href="#i-arrow"/></svg></span></a>
-          <a class="lcard rv" href="/product#jobber"><span class="ic ic-g"><svg><use href="#i-cal"/></svg></span><h3>Books into Jobber</h3><p>Routine jobs land in Jobber for the window the caller picked.</p><span class="more">Learn more <svg><use href="#i-arrow"/></svg></span></a>
-          <a class="lcard rv" href="/product#spanish"><span class="ic ic-o"><svg><use href="#i-globe"/></svg></span><h3>Speaks Spanish</h3><p>Hears Spanish and switches on its own. No &ldquo;press 2&rdquo;.</p><span class="more">Learn more <svg><use href="#i-arrow"/></svg></span></a>
-          <a class="lcard rv" href="/product#texts"><span class="ic ic-b"><svg><use href="#i-msg"/></svg></span><h3>Confirm by text</h3><p>Every booking is texted to you. Reply YES and it&rsquo;s confirmed.</p><span class="more">Learn more <svg><use href="#i-arrow"/></svg></span></a>
-        </div>
-      </div>
-    </section>
-    <!-- DASHBOARD -->
-    <section class="sec flow-sec">
+    <section class="sec x-sec">
       <div class="wrap">
         <div class="sec-head center rv">
-          <p class="tag">How it works</p>
-          <h2>One call comes in. The right thing happens.</h2>
-          <p class="sub">BookedLine sits between your phone line and the tools you already use, and sends every call where it needs to go.</p>
+          <p class="tag"><svg><use href="#i-bolt"/></svg>What it does</p>
+          <h2>A receptionist that knows the trade</h2>
+          <p class="sub">It tells a dripping faucet from a flooded basement, and handles each one the right way.</p>
         </div>
-        <div class="flow rv" id="flow" aria-label="Diagram: calls come into BookedLine, which sends emergencies to your cell, bookings to Jobber, texts to you and everything to your dashboard">
-          <div class="fl-col fl-in">
-            <div class="fl-node " id="flCall"><span class="fl-dot"><svg><use href="#i-phone"/></svg></span><span class="fl-lab"><b>Phone call</b><small>Your shop number</small></span></div>
-            <div class="fl-node " id="flMissed"><span class="fl-dot"><svg><use href="#i-missed"/></svg></span><span class="fl-lab"><b>Missed call</b><small>Dropped or busy</small></span></div>
-            <div class="fl-node " id="flForm"><span class="fl-dot"><svg><use href="#i-users"/></svg></span><span class="fl-lab"><b>Lead form</b><small>From your website</small></span></div>
-          </div>
-          <div class="fl-col fl-mid">
-            <div class="fl-node fl-hub" id="flHub"><span class="fl-dot"><img src="/logo.svg" alt="" width="44" height="44"></span><span class="fl-lab"><b>BookedLine</b><small>Answers, sorts, books</small></span></div>
-          </div>
-          <div class="fl-col fl-out">
-            <div class="fl-node k-r" id="flCell"><span class="fl-dot"><svg><use href="#i-bolt"/></svg></span><span class="fl-lab"><b>Your cell</b><small>Emergencies, any hour</small></span></div>
-            <div class="fl-node k-g" id="flJobber"><span class="fl-dot"><svg><use href="#i-cal"/></svg></span><span class="fl-lab"><b>Jobber</b><small>Routine jobs booked</small></span></div>
-            <div class="fl-node k-b" id="flSms"><span class="fl-dot"><svg><use href="#i-msg"/></svg></span><span class="fl-lab"><b>Texts</b><small>Summary, YES, text-back</small></span></div>
-            <div class="fl-node k-o" id="flDash"><span class="fl-dot"><svg><use href="#i-home"/></svg></span><span class="fl-lab"><b>Dashboard</b><small>Transcripts and totals</small></span></div>
-          </div>
-          <svg class="fl-beams" id="flBeams" aria-hidden="true"><defs></defs></svg>
+        <div class="x-feats">
+          <a class="x-feat rv" href="/product#emergency">
+            <span class="x-ic"><svg><use href="#i-bolt"/></svg></span>
+            <h3>Emergencies ring your cell</h3>
+            <p>Burst pipes, no heat, gas or flooding are put through to you at any hour.</p>
+            <div class="x-panel"><div class="x-mini dark tilt-l"><span class="k">Emergency call &middot; 2:14 a.m.</span><b>Basement flooding</b><span class="x-pillrow"><i></i>Transferring to owner</span></div></div>
+          </a>
+          <a class="x-feat rv" href="/product#jobber">
+            <span class="x-ic"><svg><use href="#i-cal"/></svg></span>
+            <h3>Routine jobs land in Jobber</h3>
+            <p>The caller picks a window. You get a text and confirm with one word.</p>
+            <div class="x-panel"><div class="x-mini tilt-r"><span class="k">New job booked</span><b>Water heater leak</b><span class="x-row"><span>Tue 9&ndash;11</span><span>12 Oak St</span></span><span class="x-sms">YES</span></div></div>
+          </a>
+          <a class="x-feat rv" href="/product#spanish">
+            <span class="x-ic"><svg><use href="#i-globe"/></svg></span>
+            <h3>Spanish callers hear Spanish</h3>
+            <p>No menu and no &ldquo;press 2&rdquo;. It hears Spanish and switches on its own.</p>
+            <div class="x-panel"><div class="x-mini tilt-l"><span class="k">Spanish detected</span><span class="x-line">&ldquo;La calefacci&oacute;n no funciona.&rdquo;</span><span class="x-line me">&ldquo;Claro, con gusto le ayudo.&rdquo;</span></div></div>
+          </a>
         </div>
-        <div class="mq-wrap rv" aria-label="Example calls and what BookedLine did with them">
-          <div class="mq"><div class="mq-group"><figure class="mq-card"><div class="mq-top"><span class="mq-av">ML</span><span class="mq-who"><b>Maria Lopez</b><small>9:14 a.m.</small></span></div><blockquote>Water heater leaking, not urgent</blockquote><span class="mq-pill g">Booked Tue 9–11</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">JC</span><span class="mq-who"><b>Jim Carter</b><small>2:14 a.m.</small></span></div><blockquote>Basement flooding, burst line</blockquote><span class="mq-pill r">Transferred to owner</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">AR</span><span class="mq-who"><b>Ana Ruiz</b><small>6:05 p.m.</small></span></div><blockquote>Calefacción no funciona</blockquote><span class="mq-pill u">Booked in Spanish</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">TB</span><span class="mq-who"><b>Tom Becker</b><small>7:40 a.m.</small></span></div><blockquote>AC tune-up quote</blockquote><span class="mq-pill g">Booked Fri 1–3</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">#</span><span class="mq-who"><b>(555) 014-2290</b><small>7:58 a.m.</small></span></div><blockquote>Call dropped before greeting</blockquote><span class="mq-pill o">Text-back sent</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">LP</span><span class="mq-who"><b>Linda Park</b><small>11:20 a.m.</small></span></div><blockquote>Furnace making a loud noise</blockquote><span class="mq-pill g">Booked Thu 8–10</span></figure></div><div class="mq-group" aria-hidden="true"><figure class="mq-card"><div class="mq-top"><span class="mq-av">ML</span><span class="mq-who"><b>Maria Lopez</b><small>9:14 a.m.</small></span></div><blockquote>Water heater leaking, not urgent</blockquote><span class="mq-pill g">Booked Tue 9–11</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">JC</span><span class="mq-who"><b>Jim Carter</b><small>2:14 a.m.</small></span></div><blockquote>Basement flooding, burst line</blockquote><span class="mq-pill r">Transferred to owner</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">AR</span><span class="mq-who"><b>Ana Ruiz</b><small>6:05 p.m.</small></span></div><blockquote>Calefacción no funciona</blockquote><span class="mq-pill u">Booked in Spanish</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">TB</span><span class="mq-who"><b>Tom Becker</b><small>7:40 a.m.</small></span></div><blockquote>AC tune-up quote</blockquote><span class="mq-pill g">Booked Fri 1–3</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">#</span><span class="mq-who"><b>(555) 014-2290</b><small>7:58 a.m.</small></span></div><blockquote>Call dropped before greeting</blockquote><span class="mq-pill o">Text-back sent</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">LP</span><span class="mq-who"><b>Linda Park</b><small>11:20 a.m.</small></span></div><blockquote>Furnace making a loud noise</blockquote><span class="mq-pill g">Booked Thu 8–10</span></figure></div><div class="mq-group" aria-hidden="true"><figure class="mq-card"><div class="mq-top"><span class="mq-av">ML</span><span class="mq-who"><b>Maria Lopez</b><small>9:14 a.m.</small></span></div><blockquote>Water heater leaking, not urgent</blockquote><span class="mq-pill g">Booked Tue 9–11</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">JC</span><span class="mq-who"><b>Jim Carter</b><small>2:14 a.m.</small></span></div><blockquote>Basement flooding, burst line</blockquote><span class="mq-pill r">Transferred to owner</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">AR</span><span class="mq-who"><b>Ana Ruiz</b><small>6:05 p.m.</small></span></div><blockquote>Calefacción no funciona</blockquote><span class="mq-pill u">Booked in Spanish</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">TB</span><span class="mq-who"><b>Tom Becker</b><small>7:40 a.m.</small></span></div><blockquote>AC tune-up quote</blockquote><span class="mq-pill g">Booked Fri 1–3</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">#</span><span class="mq-who"><b>(555) 014-2290</b><small>7:58 a.m.</small></span></div><blockquote>Call dropped before greeting</blockquote><span class="mq-pill o">Text-back sent</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">LP</span><span class="mq-who"><b>Linda Park</b><small>11:20 a.m.</small></span></div><blockquote>Furnace making a loud noise</blockquote><span class="mq-pill g">Booked Thu 8–10</span></figure></div><div class="mq-group" aria-hidden="true"><figure class="mq-card"><div class="mq-top"><span class="mq-av">ML</span><span class="mq-who"><b>Maria Lopez</b><small>9:14 a.m.</small></span></div><blockquote>Water heater leaking, not urgent</blockquote><span class="mq-pill g">Booked Tue 9–11</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">JC</span><span class="mq-who"><b>Jim Carter</b><small>2:14 a.m.</small></span></div><blockquote>Basement flooding, burst line</blockquote><span class="mq-pill r">Transferred to owner</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">AR</span><span class="mq-who"><b>Ana Ruiz</b><small>6:05 p.m.</small></span></div><blockquote>Calefacción no funciona</blockquote><span class="mq-pill u">Booked in Spanish</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">TB</span><span class="mq-who"><b>Tom Becker</b><small>7:40 a.m.</small></span></div><blockquote>AC tune-up quote</blockquote><span class="mq-pill g">Booked Fri 1–3</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">#</span><span class="mq-who"><b>(555) 014-2290</b><small>7:58 a.m.</small></span></div><blockquote>Call dropped before greeting</blockquote><span class="mq-pill o">Text-back sent</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">LP</span><span class="mq-who"><b>Linda Park</b><small>11:20 a.m.</small></span></div><blockquote>Furnace making a loud noise</blockquote><span class="mq-pill g">Booked Thu 8–10</span></figure></div></div>
-          <div class="mq mq-rev"><div class="mq-group"><figure class="mq-card"><div class="mq-top"><span class="mq-av">#</span><span class="mq-who"><b>(555) 014-2290</b><small>7:58 a.m.</small></span></div><blockquote>Call dropped before greeting</blockquote><span class="mq-pill o">Text-back sent</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">LP</span><span class="mq-who"><b>Linda Park</b><small>11:20 a.m.</small></span></div><blockquote>Furnace making a loud noise</blockquote><span class="mq-pill g">Booked Thu 8–10</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">RD</span><span class="mq-who"><b>Ray Diaz</b><small>9:47 p.m.</small></span></div><blockquote>Smells gas near the water heater</blockquote><span class="mq-pill r">Transferred to owner</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">SO</span><span class="mq-who"><b>Sam Okafor</b><small>1:05 p.m.</small></span></div><blockquote>Kitchen sink clogged</blockquote><span class="mq-pill g">Booked Mon 3–5</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">ML</span><span class="mq-who"><b>Maria Lopez</b><small>9:14 a.m.</small></span></div><blockquote>Water heater leaking, not urgent</blockquote><span class="mq-pill g">Booked Tue 9–11</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">JC</span><span class="mq-who"><b>Jim Carter</b><small>2:14 a.m.</small></span></div><blockquote>Basement flooding, burst line</blockquote><span class="mq-pill r">Transferred to owner</span></figure></div><div class="mq-group" aria-hidden="true"><figure class="mq-card"><div class="mq-top"><span class="mq-av">#</span><span class="mq-who"><b>(555) 014-2290</b><small>7:58 a.m.</small></span></div><blockquote>Call dropped before greeting</blockquote><span class="mq-pill o">Text-back sent</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">LP</span><span class="mq-who"><b>Linda Park</b><small>11:20 a.m.</small></span></div><blockquote>Furnace making a loud noise</blockquote><span class="mq-pill g">Booked Thu 8–10</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">RD</span><span class="mq-who"><b>Ray Diaz</b><small>9:47 p.m.</small></span></div><blockquote>Smells gas near the water heater</blockquote><span class="mq-pill r">Transferred to owner</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">SO</span><span class="mq-who"><b>Sam Okafor</b><small>1:05 p.m.</small></span></div><blockquote>Kitchen sink clogged</blockquote><span class="mq-pill g">Booked Mon 3–5</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">ML</span><span class="mq-who"><b>Maria Lopez</b><small>9:14 a.m.</small></span></div><blockquote>Water heater leaking, not urgent</blockquote><span class="mq-pill g">Booked Tue 9–11</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">JC</span><span class="mq-who"><b>Jim Carter</b><small>2:14 a.m.</small></span></div><blockquote>Basement flooding, burst line</blockquote><span class="mq-pill r">Transferred to owner</span></figure></div><div class="mq-group" aria-hidden="true"><figure class="mq-card"><div class="mq-top"><span class="mq-av">#</span><span class="mq-who"><b>(555) 014-2290</b><small>7:58 a.m.</small></span></div><blockquote>Call dropped before greeting</blockquote><span class="mq-pill o">Text-back sent</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">LP</span><span class="mq-who"><b>Linda Park</b><small>11:20 a.m.</small></span></div><blockquote>Furnace making a loud noise</blockquote><span class="mq-pill g">Booked Thu 8–10</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">RD</span><span class="mq-who"><b>Ray Diaz</b><small>9:47 p.m.</small></span></div><blockquote>Smells gas near the water heater</blockquote><span class="mq-pill r">Transferred to owner</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">SO</span><span class="mq-who"><b>Sam Okafor</b><small>1:05 p.m.</small></span></div><blockquote>Kitchen sink clogged</blockquote><span class="mq-pill g">Booked Mon 3–5</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">ML</span><span class="mq-who"><b>Maria Lopez</b><small>9:14 a.m.</small></span></div><blockquote>Water heater leaking, not urgent</blockquote><span class="mq-pill g">Booked Tue 9–11</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">JC</span><span class="mq-who"><b>Jim Carter</b><small>2:14 a.m.</small></span></div><blockquote>Basement flooding, burst line</blockquote><span class="mq-pill r">Transferred to owner</span></figure></div><div class="mq-group" aria-hidden="true"><figure class="mq-card"><div class="mq-top"><span class="mq-av">#</span><span class="mq-who"><b>(555) 014-2290</b><small>7:58 a.m.</small></span></div><blockquote>Call dropped before greeting</blockquote><span class="mq-pill o">Text-back sent</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">LP</span><span class="mq-who"><b>Linda Park</b><small>11:20 a.m.</small></span></div><blockquote>Furnace making a loud noise</blockquote><span class="mq-pill g">Booked Thu 8–10</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">RD</span><span class="mq-who"><b>Ray Diaz</b><small>9:47 p.m.</small></span></div><blockquote>Smells gas near the water heater</blockquote><span class="mq-pill r">Transferred to owner</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">SO</span><span class="mq-who"><b>Sam Okafor</b><small>1:05 p.m.</small></span></div><blockquote>Kitchen sink clogged</blockquote><span class="mq-pill g">Booked Mon 3–5</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">ML</span><span class="mq-who"><b>Maria Lopez</b><small>9:14 a.m.</small></span></div><blockquote>Water heater leaking, not urgent</blockquote><span class="mq-pill g">Booked Tue 9–11</span></figure><figure class="mq-card"><div class="mq-top"><span class="mq-av">JC</span><span class="mq-who"><b>Jim Carter</b><small>2:14 a.m.</small></span></div><blockquote>Basement flooding, burst line</blockquote><span class="mq-pill r">Transferred to owner</span></figure></div></div>
-        </div>
-        <p class="sample">Example calls. Names and numbers are made up.</p>
       </div>
     </section>
 
-    <section class="sec">
+    <section class="sec x-sec">
       <div class="wrap">
         <div class="sec-head center rv">
-          <p class="tag">Who it&rsquo;s for</p>
-          <h2>Built for shops. Ready for agencies. Now for solar.</h2>
+          <p class="tag"><svg><use href="#i-home"/></svg>The dashboard</p>
+          <h2>Your whole day, counted for you</h2>
         </div>
-        <div class="split2 split3">
-          <a class="scard dark rv" href="/shops"><p class="tag">For plumbing &amp; HVAC shops</p><h3>Stop losing jobs to voicemail.</h3><p>See what missed calls cost you, and how a shop goes live in about ten minutes.</p><span class="more">BookedLine for shops <svg><use href="#i-arrow"/></svg></span></a>
-          <a class="scard rv" href="/agencies"><p class="tag">For marketing agencies</p><h3>Sell it under your own brand.</h3><p>Your logo, colors and domain on every login, dashboard and text.</p><span class="more">BookedLine for agencies <svg><use href="#i-arrow"/></svg></span></a>
-          <a class="scard solar rv" href="/solar"><p class="tag">For solar installers</p><h3>Call every new lead in under a minute.</h3><p>Leads from SolarReviews, EnergySage or your site get a call in seconds, are qualified, and land on the right rep&rsquo;s calendar in GoHighLevel.</p><span class="more">BookedLine for solar <svg><use href="#i-arrow"/></svg></span></a>
+        <div class="x-an">
+          <div class="x-anp rv" id="xRot">
+            <div class="x-anhead"><h3 id="xRotTitle">Call outcomes</h3></div>
+            <div class="x-anbody">
+              <div class="x-slide on" data-title="Call outcomes">
+                <div class="x-cloud"><span style="--r:-14deg;--x:4%;--y:54%">Booked</span><span style="--r:8deg;--x:30%;--y:22%">Transferred</span><span style="--r:-6deg;--x:56%;--y:50%">Text-back sent</span><span style="--r:16deg;--x:12%;--y:14%">Quote</span><span style="--r:-20deg;--x:66%;--y:16%">Spanish</span><span style="--r:4deg;--x:34%;--y:68%">After hours</span><span style="--r:22deg;--x:74%;--y:72%">Emergency</span></div>
+              </div>
+              <div class="x-slide" data-title="Calls by hour">
+                <div class="x-hbars"><i style="--h:22%"></i><i style="--h:38%"></i><i style="--h:74%"></i><i style="--h:100%"></i><i style="--h:82%"></i><i style="--h:56%"></i><i style="--h:64%"></i><i style="--h:40%"></i><i style="--h:30%"></i><i style="--h:18%"></i></div>
+                <div class="x-axis"><span>7a</span><span>10a</span><span>1p</span><span>4p</span><span>7p</span></div>
+              </div>
+              <div class="x-slide" data-title="Time to answer">
+                <svg viewBox="0 0 320 150" class="x-curve"><path d="M4 110c30 0 34-70 66-70s34 84 68 84 34-96 70-96 36 60 68 60 24-20 40-20" fill="none" stroke="#f2b441" stroke-width="3" stroke-linecap="round"/><g><rect x="150" y="96" width="62" height="24" rx="12" fill="#0c0d10"/><text x="181" y="112" text-anchor="middle" font-size="11" fill="#fff" font-family="Inter, sans-serif">1 ring</text></g></svg>
+              </div>
+            </div>
+            <div class="x-prog" aria-hidden="true"><i class="on"></i><i></i><i></i></div>
+          </div>
+          <div class="x-anp rv">
+            <div class="x-anhead"><h3>Results</h3><div class="x-range" id="xRange" role="tablist" aria-label="Range"><button class="on" data-a="23" data-b="9">Today</button><button data-a="142" data-b="58">7 days</button><button data-a="611" data-b="244">30 days</button></div></div>
+            <div class="x-res">
+              <div class="x-tiles">
+                <div class="x-tile amber"><span>Calls answered</span><b>+<span id="xA" data-count="23">23</span></b></div>
+                <div class="x-tile coral"><span>Jobs booked</span><b>+<span id="xB" data-count="9">9</span></b></div>
+              </div>
+              <svg viewBox="0 0 300 190" class="x-chart" aria-hidden="true">
+                <g stroke="#e9e8e4" stroke-dasharray="3 5"><path d="M0 40h300M0 95h300M0 150h300"/></g>
+                <path id="xLine" d="M6 150 70 96 132 124 196 70 294 22" fill="none" stroke="#ff6b4a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </div>
+          </div>
+        </div>
+        <p class="x-note center">Example numbers. This is what a shop sees in its dashboard.</p>
+      </div>
+    </section>
+
+    <section class="sec x-sec x-int">
+      <div class="wrap">
+        <h2 class="x-big rv">Works with <span class="x-word" id="xWord" aria-live="off"><span>Jobber</span></span></h2>
+        <div class="x-nums">
+          <article class="x-num rv"><h3>Bookings land as jobs</h3><p>The client and the job are created for the window the caller picked.</p><div class="x-numc amber"><span>Jobber</span><b>01</b><svg><use href="#i-arrow"/></svg></div></article>
+          <article class="x-num up rv"><h3>Your number, your minutes</h3><p>Forward your shop line or attach a Twilio number you already own.</p><div class="x-numc coral"><span>Twilio</span><b>02</b><svg><use href="#i-arrow"/></svg></div></article>
+          <article class="x-num rv"><h3>Leads and tags stay in sync</h3><p>Form leads and call outcomes are sent to GoHighLevel for your agency.</p><div class="x-numc navy"><span>GoHighLevel</span><b>03</b><svg><use href="#i-arrow"/></svg></div></article>
         </div>
       </div>
     </section>
-    <section class="cta">
+
+    <section class="sec x-sec">
       <div class="wrap">
-        <div class="cta-box rv">
-          <h2>Your next customer is calling right now.</h2>
-          <p>Have BookedLine answering your line before the next call comes in.</p>
-          <div class="hero-actions">
-            <a class="b b-dark b-lg" href="/login?mode=signup&amp;type=shop">Get started <svg><use href="#i-arrow"/></svg></a>
-            <a class="b b-wl b-lg" href="/pricing">See pricing</a>
-          </div>
+        <p class="x-say" id="xSay">BookedLine listens to every call <span class="x-em e1"><svg><use href="#i-phone"/></svg></span> sends emergencies to your cell <span class="x-em e2"><svg><use href="#i-bolt"/></svg></span> and books the rest into Jobber <span class="x-em e3"><svg><use href="#i-cal"/></svg></span> while you finish the job in front of you.</p>
+        <div class="x-stats">
+          <div class="x-stat rv"><div class="x-thumb navy"><svg><use href="#i-moon"/></svg></div><div class="x-statn"><span class="x-rot">Always on</span><b>24/7</b></div><p>Nights, weekends and holidays. Emergencies ring your cell at any hour.</p></div>
+          <div class="x-stat rv"><div class="x-thumb amber"><svg><use href="#i-gear"/></svg></div><div class="x-statn"><span class="x-rot">Setup</span><b><span data-count="10">10</span> min</b></div><p>Enter your hours, services and emergency cell. You keep your existing number.</p></div>
+          <div class="x-stat rv"><div class="x-thumb coral"><svg><use href="#i-globe"/></svg></div><div class="x-statn"><span class="x-rot">Languages</span><b><span data-count="2">2</span></b></div><p>English and Spanish. The receptionist switches as soon as the caller speaks.</p></div>
         </div>
+      </div>
+    </section>
+
+    <section class="sec x-sec">
+      <div class="wrap">
+        <div class="sec-head center rv">
+          <p class="tag"><svg><use href="#i-users"/></svg>Who it&rsquo;s for</p>
+          <h2>Built for shops. Ready for agencies. Now for solar.</h2>
+        </div>
+        <div class="x-aud">
+          <a class="x-audc navy rv" href="/shops"><span class="x-audk">Plumbing &amp; HVAC shops</span><h3>Stop losing jobs to voicemail.</h3><p>See what missed calls cost you, and go live in about ten minutes.</p><span class="more">BookedLine for shops <svg><use href="#i-arrow"/></svg></span></a>
+          <a class="x-audc cream rv" href="/agencies"><span class="x-audk">Marketing agencies</span><h3>Sell it under your own brand.</h3><p>Your logo, colors and domain on every login, dashboard and text.</p><span class="more">BookedLine for agencies <svg><use href="#i-arrow"/></svg></span></a>
+          <a class="x-audc amber rv" href="/solar"><span class="x-audk">Solar installers</span><h3>Call every new lead in under a minute.</h3><p>Leads are called in seconds, qualified, and put on the right rep&rsquo;s calendar.</p><span class="more">BookedLine for solar <svg><use href="#i-arrow"/></svg></span></a>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec x-sec">
+      <div class="wrap x-faqw">
+        <div class="sec-head center rv">
+          <h2>Frequently asked questions</h2>
+        </div>
+        <div class="x-faq rv">
+          <details><summary>Will callers know they&rsquo;re talking to AI?</summary><p>The voice sounds natural and speaks like a calm, experienced dispatcher. Emergencies are never left with the AI. They&rsquo;re always put straight through to you.</p></details>
+          <details><summary>What counts as an emergency?</summary><p>No heat, a furnace that&rsquo;s out, a burst pipe, active flooding, a sewage backup, a gas smell or carbon monoxide, in English or Spanish, at any hour.</p></details>
+          <details><summary>Do I need to change my phone number?</summary><p>No. Forward your existing shop line, or attach a Twilio number you already own.</p></details>
+          <details><summary>What if I don&rsquo;t use Jobber?</summary><p>Bookings are still captured in your dashboard and texted to you. Jobber is optional.</p></details>
+        </div>
+        <p class="x-note center"><a href="/faq">All questions</a></p>
+      </div>
+    </section>
+
+    <section class="x-cta">
+      <div class="x-cta-panel rv">
+        <div class="x-float c1 dark" aria-hidden="true"><span class="k">Emergency</span><b>No heat</b><span class="x-pillrow"><i></i>Transferred</span></div>
+        <div class="x-float c2" aria-hidden="true"><svg viewBox="0 0 120 84" class="x-gauge"><path d="M14 74a46 46 0 0 1 92 0" fill="none" stroke="#ecebe7" stroke-width="10" stroke-linecap="round"/><path d="M14 74a46 46 0 0 1 92 0" fill="none" stroke="#dc790a" stroke-width="10" stroke-linecap="round"/></svg><b>100%</b><span class="k">Answer rate</span></div>
+        <div class="x-float c3" aria-hidden="true"><span class="k">New job booked</span><b>Tue 9&ndash;11</b><span class="x-sms">YES</span></div>
+        <div class="x-float c4 amber" aria-hidden="true"><span class="k">Booked this week</span><b>$3,800</b></div>
+        <img class="x-cta-logo" src="/logo.svg" alt="" width="56" height="56">
+        <h2>Your phone, answered. Your day, yours.</h2>
+        <a class="b b-primary b-lg" href="/login?mode=signup&amp;type=shop">Answer my calls <svg><use href="#i-arrow"/></svg></a>
       </div>
     </section>

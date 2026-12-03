@@ -863,3 +863,77 @@ input.invalid, input[aria-invalid="true"] { border-color: var(--bad); box-shadow
 .switch input:checked + span::after, :root[data-theme="dark"] .switch input:checked + span::after { background: var(--bg); }
 .hint a, p a, .notice a, td a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-2); }
 .hint a:hover, p a:hover, td a:hover { text-decoration-color: var(--ink); }
+
+/* ======================================================================
+   Dashboard v4, matched to the new site: soft canvas, white rounded cards, light display
+   type, ink pill buttons and tabs. Amber is the data color (gauge, chart) and follows an
+   agency's brand color.
+   ====================================================================== */
+:root { --bg: #f4f4f2; --panel: #ffffff; --panel-2: #fafaf9; --hover: #ecebe8; --line: rgba(12, 13, 16, 0.07); --line-2: rgba(12, 13, 16, 0.13); --ink: #0c0d10; --radius: 20px; --display: "Outfit", "Inter", system-ui, sans-serif; --ease: cubic-bezier(0.16, 1, 0.3, 1); }
+:root[data-theme="dark"] { --bg: #0b0b0c; --panel: #151516; --panel-2: #111112; --hover: #232325; --radius: 20px; }
+h1, h2, .stat .n, .res-tile .n, .card-head h2 { font-family: var(--display); }
+.sidebar { background: var(--bg); border-right: 0; }
+.content { background: var(--bg); }
+.nav-item { height: 36px; border-radius: 12px; padding: 0 12px; }
+.nav-item.on { background: var(--ink); color: var(--bg); font-weight: 500; }
+.nav-item.on svg { color: inherit; }
+.user-chip .dot { background: var(--panel); }
+
+.page-head { border-bottom: 0; padding: 26px 32px 6px; min-height: 0; }
+.page-head h1 { font-size: 30px; font-weight: 400; letter-spacing: -0.03em; }
+.page-head h1.greet { font-size: clamp(26px, 3vw, 36px); }
+.page-head p { font-size: 14px; color: var(--muted); margin-top: 4px; }
+.page { padding: 18px 32px 80px; }
+.setup-card { margin: 18px 32px 0; }
+
+.card { border: 0; border-radius: var(--radius); box-shadow: none; }
+:root[data-theme="dark"] .card { border: 1px solid var(--line); }
+.card-head { border-bottom: 0; padding: 20px 22px 4px; }
+.card-head h2 { font-size: 18px; font-weight: 500; letter-spacing: -0.02em; }
+.card-body { padding: 16px 22px 22px; }
+.stat { padding: 20px 22px; }
+.stat .n, .res-tile .n { font-size: 38px; font-weight: 400; letter-spacing: -0.035em; line-height: 1.1; }
+.setup .s { border-right-color: var(--line); }
+.blank .ic, .avatar, .theme-icon { border: 0; background: var(--bg); border-radius: 14px; }
+
+/* Pills: buttons, tabs, filters */
+.btn { border-radius: 999px; padding: 0 18px; box-shadow: none; border-color: var(--line-2); transition: background-color 0.2s var(--ease), color 0.2s var(--ease), transform 0.2s var(--ease), box-shadow 0.25s var(--ease), border-color 0.2s; }
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: scale(0.98); }
+.btn.sm { padding: 0 14px; }
+.btn.primary, .btn.primary:hover, .btn.primary:focus-visible,
+:root[data-theme="dark"] .btn.primary, :root[data-theme="dark"] .btn.primary:hover, :root[data-theme="dark"] .btn.primary:focus-visible { background: var(--ink); color: var(--bg); border-color: transparent; }
+.btn.primary:hover, :root[data-theme="dark"] .btn.primary:hover { box-shadow: 0 10px 22px -12px rgba(12, 13, 16, 0.6); opacity: 0.92; }
+.tabs { border-radius: 999px; background: var(--bg); padding: 4px; height: 40px; }
+.card .tabs, .editor-head .tabs { background: var(--bg); }
+.tabs button { border-radius: 999px; padding: 4px 16px; }
+.tabs button.on, :root[data-theme="dark"] .tabs button.on { background: var(--ink); color: var(--bg); border-color: transparent; box-shadow: none; }
+input:not([type]), input[type=text], input[type=email], input[type=password], input[type=url], input[type=tel], input[type=number], input[type=search], input[type=date], input[type=time], textarea, .ui-sel { border-radius: 12px; box-shadow: none; }
+input:not([type]), input[type=text], input[type=email], input[type=password], input[type=url], input[type=tel], input[type=number], input[type=search], input[type=date], input[type=time], .ui-sel { height: 40px; }
+.ui-sel-pop { border-radius: 14px; padding: 6px; }
+.ui-sel-item { border-radius: 9px; padding: 8px 32px 8px 10px; }
+.notice, .notice.warn, .notice.bad, .notice.accent { border-radius: 14px; border: 0; background: var(--bg); }
+.card .notice { background: var(--bg); }
+.modal { border-radius: 24px; }
+.wiz-step { border-radius: 12px; }
+.wiz-step.on { background: var(--bg); box-shadow: none; }
+.choice button, .choice-cards button { border-radius: 16px; }
+th { border-bottom-color: var(--line); }
+
+/* Answer-rate gauge */
+.gauge { position: relative; display: grid; justify-items: center; padding: 4px 0 2px; }
+.gauge svg { width: min(220px, 100%); height: auto; }
+.gauge-fill { stroke-dashoffset: 100; animation: gauge-in 1.4s 0.15s var(--ease) forwards; }
+@keyframes gauge-in { to { stroke-dashoffset: var(--to); } }
+.gauge-n { position: absolute; left: 0; right: 0; bottom: 6px; display: grid; justify-items: center; }
+.gauge-n b { font: 400 34px/1 var(--display); letter-spacing: -0.03em; }
+.gauge-n span { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+.dash-rail > .card:first-child { margin-top: 0; }
+
+/* Cards settle in when a page renders */
+.page > .card, .page > .stats > .card, .dash-grid > .card, .dash-rail > .card, .setup-card { animation: card-in 0.6s var(--ease) both; }
+.page > .stats > .card:nth-child(2) { animation-delay: 0.05s; } .page > .stats > .card:nth-child(3) { animation-delay: 0.1s; } .page > .stats > .card:nth-child(4) { animation-delay: 0.15s; }
+.dash-grid > .card { animation-delay: 0.12s; } .dash-rail > .card { animation-delay: 0.18s; } .dash-rail > .card + .card { animation-delay: 0.24s; }
+@keyframes card-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@media (max-width: 860px) { .page-head, .page { padding-left: 16px; padding-right: 16px; } .setup-card { margin: 16px 16px 0; } }
+@media (prefers-reduced-motion: reduce) { .page > .card, .page > .stats > .card, .dash-grid > .card, .dash-rail > .card, .setup-card, .gauge-fill { animation: none; } .gauge-fill { stroke-dashoffset: var(--to); } }
