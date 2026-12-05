@@ -23,15 +23,17 @@
     function step(t) {
       if (t0 === null) t0 = t;
       var p = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - p, 4);
-      el.textContent = fmt(from + (to - from) * e, sep);
+      el.textContent = fmt(p < 1 ? from + (to - from) * e : to, sep);
       if (p < 1) el._raf = requestAnimationFrame(step);
     }
     el._raf = requestAnimationFrame(step);
   }
   document.querySelectorAll('[data-count]').forEach(function (el) {
     var to = Number(el.dataset.count);
-    if (!reduce) el.textContent = '0';
-    seen(el, function () { countTo(el, to, 1600); });
+    if (reduce) { el.textContent = fmt(to, el.dataset.sep === '1'); return; }
+    // Leave the HTML value in place until the count starts, so a full-page capture
+    // (and no-JS) still shows the example number. The run always finishes on `to`.
+    seen(el, function () { el.textContent = '0'; countTo(el, to, 1600); });
   });
 
   // Rotating widget panel: three slides, each with a progress segment that fills while it is showing.
