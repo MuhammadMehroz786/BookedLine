@@ -34,7 +34,9 @@
   burger.addEventListener('click', function () { setMenu(mnav.hidden); });
   mnav.querySelectorAll('a').forEach(function (a) { a.addEventListener('click', function () { setMenu(false); }); });
 
-  // Reveal on scroll
+  // .in marks a block that has scrolled into view. Visibility does not depend on it:
+  // sections stay readable without JS, and the scroll reveal only hides inside
+  // @supports (animation-timeline: view()) in site.css.
   var rv = document.querySelectorAll('.rv');
   if ('IntersectionObserver' in window && !reduce) {
     var io = new IntersectionObserver(function (es) {

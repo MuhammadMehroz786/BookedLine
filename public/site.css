@@ -644,9 +644,11 @@ body.site .sec h2 { font-size: clamp(2.2rem, 4.6vw, 3.7rem); }
 body.site .sec .sub, body.site .phero .sub { color: var(--muted); font-size: 1.06rem; }
 .wrap { width: min(1200px, calc(100% - 48px)); }
 
-/* Reveal: fade, rise and un-blur. site.js adds .in once an element enters the viewport. */
-.rv { opacity: 0; transform: translateY(26px); filter: blur(6px); transition: opacity 0.9s var(--ease-out), transform 0.9s var(--ease-out), filter 0.9s var(--ease-out); }
-.rv.in { opacity: 1; transform: none; filter: none; }
+/* Reveal stays visible unless a browser can actually run a view-timeline
+   animation (see the @supports block below). A static opacity: 0 hid every
+   section below the fold in full-page captures, and in Firefox, which has
+   no animation-timeline support. */
+.rv { opacity: 1; transform: none; filter: none; }
 
 /* Buttons: pills. Primary is ink, like the product. */
 .b { border-radius: 999px; min-height: 44px; padding: 0 20px; font: 500 15px/1 var(--body); transition: transform 0.25s var(--ease-out), background 0.2s, box-shadow 0.25s var(--ease-out), border-color 0.2s; }
@@ -725,11 +727,25 @@ body.site .sec .sub, body.site .phero .sub { color: var(--muted); font-size: 1.0
 .x-bars i { flex: 1; border-radius: 4px; background: var(--ink); opacity: 0.9; }
 .x-bars i:nth-child(6) { background: var(--orange); }
 .x-spark { width: 150px; height: 42px; margin-top: 4px; color: #fff; }
-.x-tagchip { position: absolute; right: 14px; top: 14px; background: #fff; color: var(--ink); border-radius: 999px; padding: 4px 9px; font-size: 11.5px; font-weight: 500; }
+/* Label and appointment chip share one row. The chip used to be pinned to the
+   corner and covered "Booked this week" once the card was only as wide as the sparkline. */
+.x-krow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.x-krow .k { white-space: nowrap; }
+.x-tagchip { flex: none; background: #fff; color: var(--ink); border-radius: 999px; padding: 4px 9px; font-size: 11.5px; font-weight: 500; white-space: nowrap; }
+.x-float.f2 { min-width: 232px; }
+.x-ex { font-size: 11px; line-height: 1.2; color: var(--muted); font-weight: 500; }
+.x-float.amber .x-ex { color: rgba(255, 255, 255, 0.78); }
+.x-float.dark .x-ex { color: rgba(255, 255, 255, 0.62); }
+.x-float.f3 .x-ex { text-align: center; }
+.x-float.f5 .x-ex { grid-column: 1 / -1; }
 .x-gauge { width: 120px; height: 84px; }
 .x-float .x-gauge + b { margin-top: -34px; text-align: center; font-size: 26px; }
 .x-float .x-gauge ~ .k { text-align: center; }
-.x-gauge .g1 { animation: x-gauge 1.6s 0.5s var(--ease-out) forwards; }
+/* Semicircle length is π×46 ≈ 144.51. A pathLength dash of 100 is not 100% of
+   that arc once a CSS dashoffset animation drops pathLength, so the gauge
+   stopped short of the "100" it counts up to. Dash past the real length and
+   finish at offset 0 so the arc ends full. */
+.x-gauge .g1 { stroke-dasharray: 150; stroke-dashoffset: 150; animation: x-gauge 1.6s 0.5s var(--ease-out) forwards; }
 .x-pillrow { display: inline-flex; align-items: center; gap: 7px; margin-top: 6px; font-size: 12.5px; }
 .x-pillrow i { width: 7px; height: 7px; border-radius: 50%; background: var(--coral); }
 .x-ok { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: #e5f6ec; color: #0f7a3d; font-size: 14px; font-weight: 700; }
@@ -838,7 +854,7 @@ body.site .sec .sub, body.site .phero .sub { color: var(--muted); font-size: 1.0
 
 /* Statement that lights up word by word, then big-number rows */
 .x-say { font: 400 clamp(1.8rem, 4vw, 3.4rem)/1.2 var(--display); letter-spacing: -0.03em; text-align: center; max-width: 22ch; margin: 0 auto !important; }
-.x-say .w { opacity: 0.14; transition: opacity 0.7s var(--ease-out); }
+.x-say .w { opacity: 1; transition: opacity 0.7s var(--ease-out); }
 .x-say .w.in { opacity: 1; }
 .x-em { display: inline-grid; place-items: center; width: 0.95em; height: 0.95em; border-radius: 0.28em; vertical-align: -0.1em; color: #fff; }
 .x-em svg { width: 0.5em; height: 0.5em; }
@@ -851,6 +867,7 @@ body.site .sec .sub, body.site .phero .sub { color: var(--muted); font-size: 1.0
 .x-thumb.navy { background: var(--navy); } .x-thumb.amber { background: var(--amber); color: var(--ink); } .x-thumb.coral { background: var(--coral); }
 .x-statn { position: relative; }
 .x-statn b { font: 300 clamp(4rem, 11vw, 9rem)/0.95 var(--display); letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
+.x-statn b.x-liveday { font-size: clamp(1.6rem, 4.2vw, 3.5rem); line-height: 1.08; letter-spacing: -0.04em; font-variant-numeric: normal; }
 .x-rot { position: absolute; left: 3.2em; top: -6px; z-index: 1; transform: rotate(-8deg); background: var(--coral); color: #fff; border-radius: 8px; padding: 5px 10px; font-size: 12.5px; font-weight: 500; }
 .x-stat:nth-child(2) .x-rot { background: var(--ink); transform: rotate(6deg); } .x-stat:nth-child(3) .x-rot { background: var(--orange); left: 1.6em; }
 .x-stat p { color: var(--ink-2); font-size: 15px; line-height: 1.5; }
@@ -897,17 +914,24 @@ body.site .sec .sub, body.site .phero .sub { color: var(--muted); font-size: 1.0
 .foot { border-top: 0; background: var(--paper-2); margin: 60px 16px 16px; border-radius: 36px; }
 .foot-col h4 { font: 500 13px/1 var(--body); letter-spacing: 0; text-transform: none; color: var(--muted); }
 
-/* Scroll-linked polish with CSS view timelines only (Chromium today; other browsers simply skip it). */
+/* Scroll-linked polish only where view timelines exist. Firefox skips this
+   whole block and keeps the visible defaults above. Fill is `none` so a
+   full-page capture (which does not scroll) paints the readable resting
+   style; the hidden keyframe applies only while the block is entering. */
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
+    .rv { animation: rv-in linear none; animation-timeline: view(); animation-range: entry 0% cover 24%; }
+    @keyframes rv-in { from { opacity: 0; transform: translateY(26px); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
     .x-stage { animation: x-stage linear both; animation-timeline: view(); animation-range: exit 0% exit 100%; }
     @keyframes x-stage { to { transform: scale(0.94) translateY(-30px); opacity: 0.4; } }
     .x-panel .x-mini { animation: x-drift linear both; animation-timeline: view(); animation-range: entry 0% exit 100%; }
     @keyframes x-drift { from { translate: 0 26px; } to { translate: 0 -26px; } }
-    .x-numc b { animation: x-rise linear both; animation-timeline: view(); animation-range: entry 0% cover 45%; }
-    @keyframes x-rise { from { translate: 0 60%; opacity: 0; } to { translate: 0 0; opacity: 1; } }
-    .x-big { animation: x-bigin linear both; animation-timeline: view(); animation-range: entry 0% cover 35%; }
-    @keyframes x-bigin { from { transform: translateY(40%); opacity: 0; } to { transform: none; opacity: 1; } }
+    .x-numc b { animation: x-rise linear none; animation-timeline: view(); animation-range: entry 0% cover 45%; }
+    @keyframes x-rise { from { translate: 0 40%; } to { translate: 0 0; } }
+    .x-big { animation: x-bigin linear none; animation-timeline: view(); animation-range: entry 0% cover 35%; }
+    @keyframes x-bigin { from { transform: translateY(28px); } to { transform: none; } }
+    .x-say .w { animation: x-sayin linear none; animation-timeline: view(); animation-range: entry 15% cover 50%; }
+    @keyframes x-sayin { from { opacity: 0.2; } to { opacity: 1; } }
   }
 }
 
@@ -932,7 +956,7 @@ body.site .sec .sub, body.site .phero .sub { color: var(--muted); font-size: 1.0
   .foot, .phero { margin-inline: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .rv { opacity: 1; transform: none; filter: none; transition: none; }
+  .rv, .x-big, .x-numc b, .x-say .w { opacity: 1; transform: none; filter: none; transition: none; animation: none; }
   .x-float, .x-gauge .g1 { animation: none; transform: rotate(var(--rot, 0deg)); }
   .x-gauge .g1 { stroke-dashoffset: 0; }
   .x-say .w { opacity: 1; }
